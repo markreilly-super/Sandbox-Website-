@@ -162,8 +162,16 @@ const UpsellCheckout = () => {
         clearInterval(interval);
 
         const handlerId = ++registrationSeq.current;
+        // Closed over at registration, deliberately, rather than read from the
+        // ref when the handler fires. This is how merchant handlers are written
+        // in practice: the session token is captured once when the handler is
+        // built. An orphaned listener therefore proceeds the session it was
+        // registered with, not the one on screen, which is why stray proceeds
+        // arrive with a different session id to the real payment.
+        const registeredSessionId = walletCtxRef.current.checkoutSessionId;
         el.registerWalletsHandler(async (event) => {
           console.log(`⚡ [SaveCard] wallets handler #${handlerId} FIRED — if you see more than one of these for a single tap, listeners have leaked`);
+          console.log(`   handler #${handlerId} will proceed session ${registeredSessionId} (current session is ${walletCtxRef.current.checkoutSessionId})`);
           // This component sets displayExpressWalletsOnly via payment-to-display,
           // which is what makes the sheet request contact fields — so unlike the
           // embedded page the addresses should actually be populated here.
@@ -179,7 +187,10 @@ const UpsellCheckout = () => {
           setError('');
           try {
             const ctx = walletCtxRef.current;
-            const response = await fetch(`${API_BASE}/checkout-sessions/${ctx.checkoutSessionId}/proceed`, {
+            // registeredSessionId, not ctx.checkoutSessionId: everything else is
+            // read live so changing the amount still works, but the session is
+            // the one this handler was born with.
+            const response = await fetch(`${API_BASE}/checkout-sessions/${registeredSessionId}/proceed`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
