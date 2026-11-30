@@ -356,6 +356,8 @@ const InitialPayOffSession = () => {
                 key={sessionToken}
                 amount={String(sdkConfig.amount)}
                 checkout-session-token={sessionToken}
+                {...(sdkConfig.hidePostcode
+                  ? { 'hide-postcode': 'true' } : {})}
               />
               {isSdkReady && (
                 <button

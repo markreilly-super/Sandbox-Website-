@@ -37,6 +37,14 @@ const ModalCheckout = () => {
     () => localStorage.getItem('super_credit_popup') !== 'false'
   );
 
+  // hide-postcode on the component, set in Account settings. Both mounts below
+  // must stay identical, or closing and reopening the modal would silently
+  // change the component's configuration.
+  const [hidePostcode] = useState(() => {
+    const saved = localStorage.getItem('sdk_config');
+    return saved ? JSON.parse(saved).hidePostcode === true : false;
+  });
+
   const [overlay, setOverlay] = useState(null);
   const walletsRegistered = useRef(false);
 
@@ -389,6 +397,7 @@ const ModalCheckout = () => {
                   checkout-session-token={sessionToken}
                   support-express-wallets="true"
                   support-credit-popup={String(supportCreditPopup)}
+                  {...(hidePostcode ? { 'hide-postcode': 'true' } : {})}
                 />
               )}
 
@@ -437,6 +446,7 @@ const ModalCheckout = () => {
             checkout-session-token={sessionToken}
             support-express-wallets="true"
             support-credit-popup={String(supportCreditPopup)}
+            {...(hidePostcode ? { 'hide-postcode': 'true' } : {})}
           />
         </div>
       )}
