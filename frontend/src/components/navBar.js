@@ -218,6 +218,15 @@ const NavBar = () => {
               >
                 ▼ Dropdown Checkout
               </Link>
+              <Link
+                style={dropdownItemStyle}
+                to="/wallet-leak"
+                onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
+                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
+                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
+              >
+                ⚠️ Wallet Handler Leak
+              </Link>
             </div>
           )}
         </div>
