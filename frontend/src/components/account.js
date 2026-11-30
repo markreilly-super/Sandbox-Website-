@@ -644,8 +644,9 @@ const AccountPage = () => {
           <option value="true">true — send hide-postcode="true"</option>
         </select>
         <p style={{ margin: '-8px 0 14px', fontSize: '11px', color: '#888' }}>
-          Sent on <code>&lt;super-checkout&gt;</code> as <code>hide-postcode</code>. False omits the
-          attribute entirely rather than sending <code>"false"</code>.
+          Sent on <code>&lt;super-checkout&gt;</code> and <code>&lt;super-single-checkout&gt;</code> as
+          <code>hide-postcode</code>. False omits the attribute entirely rather than sending
+          <code>"false"</code>.
         </p>
         <p style={{ margin: '0 0 14px', padding: '8px 10px', borderRadius: '6px', backgroundColor: '#fff8e1', border: '1px solid #ffc107', fontSize: '11px' }}>
           No <code>hidePostcode</code> prop appears in the v2 test or production
