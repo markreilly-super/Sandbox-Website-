@@ -299,8 +299,8 @@ const CustomisationPage = () => {
               ? { 'payment-methods-order': sdkConfig.paymentMethodsOrder } : {})}
             {...(sdkConfig.preSelectedPaymentMethod
               ? { 'pre-selected-payment-method': sdkConfig.preSelectedPaymentMethod } : {})}
-            {...(sdkConfig.hidePostcode
-              ? { 'hide-postcode': 'true' } : {})}
+            {...(sdkConfig.hidePostCode
+              ? { 'hide-post-code': 'true' } : {})}
             theme={JSON.stringify(theme)}
           />
         ) : !sessionError ? (

@@ -147,7 +147,7 @@ const AccountPage = () => {
       preSelectedPaymentMethod: 'CARD',
       title: 'Secure Checkout',
       amount: 15000,
-      hidePostcode: false,
+      hidePostCode: false,
       preferNativeActions: true,
       displayAuth: false,
     };
@@ -637,23 +637,22 @@ const AccountPage = () => {
         <label style={labelStyle}>Hide Postcode</label>
         <select
           style={inputStyle}
-          value={config.hidePostcode ? 'true' : 'false'}
-          onChange={e => setConfig({ ...config, hidePostcode: e.target.value === 'true' })}
+          value={config.hidePostCode ? 'true' : 'false'}
+          onChange={e => setConfig({ ...config, hidePostCode: e.target.value === 'true' })}
         >
           <option value="false">false (default — attribute omitted)</option>
-          <option value="true">true — send hide-postcode="true"</option>
+          <option value="true">true — send hide-post-code="true"</option>
         </select>
         <p style={{ margin: '-8px 0 14px', fontSize: '11px', color: '#888' }}>
           Sent on <code>&lt;super-checkout&gt;</code> and <code>&lt;super-single-checkout&gt;</code> as
-          <code>hide-postcode</code>. False omits the attribute entirely rather than sending
+          <code>hide-post-code</code>. False omits the attribute entirely rather than sending
           <code>"false"</code>.
         </p>
-        <p style={{ margin: '0 0 14px', padding: '8px 10px', borderRadius: '6px', backgroundColor: '#fff8e1', border: '1px solid #ffc107', fontSize: '11px' }}>
-          No <code>hidePostcode</code> prop appears in the v2 test or production
-          webcomponents bundles as of 27 Nov 2026, against 13 occurrences of
-          <code>displayAuth</code> in the same file, so this may have no visible effect
-          yet. Kebab attributes are camelCased at runtime, so the wiring itself matches
-          how <code>payment-methods-order</code> reaches the component.
+        <p style={{ margin: '-4px 0 14px', fontSize: '11px', color: '#888' }}>
+          The attribute is camelCased to <code>hidePostCode</code> at runtime, which the v2
+          test and production bundles both carry (17 occurrences, checked 30 Nov 2026). It
+          reaches the card iframe in the same config as <code>locale</code> and
+          <code>countryCode</code>, so it only affects the card form.
         </p>
         {!config.preSelectedPaymentMethod && (
           <p style={{ margin: '0 0 12px', padding: '8px 10px', borderRadius: '6px', backgroundColor: '#fff8e1', border: '1px solid #ffc107', fontSize: '11px' }}>

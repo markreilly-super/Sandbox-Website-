@@ -82,12 +82,12 @@ const UpsellCheckout = () => {
     const saved = localStorage.getItem('sdk_config');
     return saved ? JSON.parse(saved).preferNativeActions !== false : true;
   });
-  // hide-postcode on the component, set in Account settings. True drops the
+  // hide-post-code on the component, set in Account settings. True drops the
   // postcode field from the card form. Absent from sdk_config means false, so
   // the field shows unless the setting is turned on.
-  const [hidePostcode] = useState(() => {
+  const [hidePostCode] = useState(() => {
     const saved = localStorage.getItem('sdk_config');
-    return saved ? JSON.parse(saved).hidePostcode === true : false;
+    return saved ? JSON.parse(saved).hidePostCode === true : false;
   });
   const [checkoutAmount, setCheckoutAmount] = useState(PRODUCT.price);
   const [isCardValid, setIsCardValid] = useState(false);
@@ -673,7 +673,7 @@ const UpsellCheckout = () => {
             checkout-session-token={sessionToken}
             currency="GBP"
             support-credit-popup={String(supportCreditPopup)}
-            {...(hidePostcode ? { 'hide-postcode': 'true' } : {})}
+            {...(hidePostCode ? { 'hide-post-code': 'true' } : {})}
           />
 
           {isSingleSdkReady && (
