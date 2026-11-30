@@ -4,6 +4,12 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 // TO REVERT TO LOCALHOST: change back to 'http://localhost:5000'
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
 
+// TEMPORARY — set false (or delete this and the guard that reads it, marked with
+// the same tag) to restore wallet payments on this page. While true, the wallets
+// handler logs the request it would have sent and returns without calling
+// /proceed, so the wallet sheet resolves but no payment is taken.
+const SUPPRESS_WALLET_PROCEED = true;
+
 // Apple and Google return their own raw contact shapes, so branch on
 // detail.type before reading fields. Apple uses givenName/familyName and an
 // addressLines array; Google uses a single name and address1.
@@ -154,17 +160,29 @@ const CheckoutPage = () => {
             const bd = billingDetailsRef.current;
             const walletAmount = sdkConfig.amount;
             console.log('[Wallets] proceed amount:', walletAmount);
+            const proceedBody = {
+              amount: walletAmount,
+              firstName: contact?.billing?.firstName || bd.firstName,
+              lastName: contact?.billing?.lastName || bd.lastName,
+              email: contact?.email || contact?.billing?.email || bd.email,
+              phone: contact?.billing?.phone || bd.phoneNumber,
+              externalReference: `ORDER_${Date.now()}`,
+            };
+
+            // TEMPORARY — see SUPPRESS_WALLET_PROCEED at the top of this file.
+            if (SUPPRESS_WALLET_PROCEED) {
+              console.log(
+                '[Wallets] ⛔ /proceed SUPPRESSED — no payment taken. Would have POSTed to',
+                `${API_BASE}/checkout-sessions/${checkoutSessionId}/proceed`,
+                proceedBody,
+              );
+              return;
+            }
+
             const response = await fetch(`${API_BASE}/checkout-sessions/${checkoutSessionId}/proceed`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                amount: walletAmount,
-                firstName: contact?.billing?.firstName || bd.firstName,
-                lastName: contact?.billing?.lastName || bd.lastName,
-                email: contact?.email || contact?.billing?.email || bd.email,
-                phone: contact?.billing?.phone || bd.phoneNumber,
-                externalReference: `ORDER_${Date.now()}`,
-              }),
+              body: JSON.stringify(proceedBody),
             });
             const proceedData = await response.json();
             console.log('[Wallets] proceed HTTP', response.status, proceedData);
