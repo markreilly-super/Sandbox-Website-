@@ -227,6 +227,15 @@ const NavBar = () => {
               >
                 ⚠️ Wallet Handler Leak
               </Link>
+              <Link
+                style={dropdownItemStyle}
+                to="/orchestrator"
+                onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
+                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
+                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
+              >
+                🔀 Orchestrator Flow
+              </Link>
             </div>
           )}
         </div>

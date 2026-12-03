@@ -762,6 +762,68 @@ def off_session_payment():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route('/payments', methods=['POST'])
+def create_payment():
+    """Payment orchestrator flow — create a payment directly on /payments.
+
+    An orchestrator does not embed Super's checkout component. It collects the
+    shopper's details itself, then calls POST /payments and sends the shopper
+    to the `redirectUrl` that comes back. This endpoint is that server-side
+    call: the page supplies the collected addresses and the amount, and the
+    paymentInitiatorId / API key are added here so they never reach the browser.
+    """
+    cfg = get_config()
+    headers = {'Authorization': cfg['api_key'], 'Content-Type': 'application/json'}
+    frontend_data = request.json or {}
+
+    payload = {
+        "amount": frontend_data.get("amount", 50000),
+        "currency": frontend_data.get("currency") or "GBP",
+        "externalReference": frontend_data.get("externalReference") or "Demo Payment",
+        "offSession": bool(frontend_data.get("offSession", False)),
+        "paymentInitiatorId": cfg['initiator_id'],
+        "successUrl": frontend_data.get("successUrl") or f"{FRONTEND_URL}/success",
+        "failureUrl": frontend_data.get("failureUrl") or f"{FRONTEND_URL}/failure",
+        "cancelUrl": frontend_data.get("cancelUrl") or f"{FRONTEND_URL}/failure",
+    }
+
+    # Only the fields /payments accepts are forwarded, and blanks are dropped
+    # rather than sent as "" — an empty string is not the same as "not
+    # supplied", and the sample request in the docs uses nulls for both.
+    for _addr_field in ("billingAddress", "shippingAddress"):
+        _supplied = frontend_data.get(_addr_field)
+        if isinstance(_supplied, dict):
+            _filtered = {
+                k: v for k, v in _supplied.items()
+                if k in PROCEED_ADDRESS_FIELDS and v not in (None, "")
+            }
+            if _filtered:
+                payload[_addr_field] = _filtered
+
+    # Raw payload override, same contract as /proceed: the page can send a
+    # hand-edited body verbatim and only paymentInitiatorId is filled in.
+    raw_payload = frontend_data.get("rawPayload")
+    if isinstance(raw_payload, dict):
+        payload = dict(raw_payload)
+        payload.setdefault("paymentInitiatorId", cfg['initiator_id'])
+
+    try:
+        print(f"[Environment] Orchestrator payment: {current_env}")
+        response = api_request('POST', f"{cfg['base_url']}/payments", headers, payload)
+        try:
+            body = response.json()
+        except Exception:
+            body = {"error": response.text}
+        # The page needs to show exactly what went to Super, and the request
+        # log is a separate screen — echo it back with the response.
+        if isinstance(body, dict):
+            body = dict(body)
+            body["_sentPayload"] = payload
+        return jsonify(body), response.status_code
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 # ── Stripe endpoints ──────────────────────────────────────────────────────────
 
 @app.route('/stripe/create-payment-intent', methods=['POST'])
