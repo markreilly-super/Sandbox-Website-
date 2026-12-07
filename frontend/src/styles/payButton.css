@@ -1,0 +1,67 @@
+/*
+ * Styles for a Pay button rendered INSIDE <super-checkout> via
+ * slot="pay-button" (docs: Embedded Payments §3.3).
+ *
+ * Why a stylesheet and not inline styles: the busy state is signalled by an
+ * attribute Super sets on the HOST element — super-checkout[data-super-busy] —
+ * so the rule has to be a descendant selector. There is no way to express
+ * "my parent has this attribute" as a React inline style.
+ *
+ * The button is slotted, not shadow content, so these rules apply normally
+ * from the light DOM. Super positions it beneath the payment details and
+ * toggles the busy attribute; everything about how it LOOKS is ours.
+ */
+
+.pay {
+  width: 100%;
+  padding: 18px;
+  background-color: #000;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  font-weight: bold;
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 58px;
+  transition: opacity 0.15s ease;
+}
+
+.pay:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.pay__spinner {
+  display: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: pay-spin 0.7s linear infinite;
+}
+
+@keyframes pay-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Busy: Super sets data-super-busy on the host while a payment submits. */
+super-checkout[data-super-busy] .pay,
+super-single-checkout[data-super-busy] .pay {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+super-checkout[data-super-busy] .pay__label,
+super-single-checkout[data-super-busy] .pay__label {
+  display: none;
+}
+
+super-checkout[data-super-busy] .pay__spinner,
+super-single-checkout[data-super-busy] .pay__spinner {
+  display: block;
+}

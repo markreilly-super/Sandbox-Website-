@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import SlottedPayButton from './payButtonSlot';
 
 // NGROK: set to '' to proxy via React dev server (ngrok mode)
 // TO REVERT TO LOCALHOST: change back to 'http://localhost:5000'
@@ -79,6 +80,11 @@ const CheckoutPage = () => {
       amount: 15000,
     };
   });
+
+  // Account Settings decides where the Pay button lives: inside the component
+  // as a slot="pay-button" child (docs §3.3), or outside it as a button the
+  // page positions itself (the default).
+  const payButtonInComponent = !!sdkConfig.payButtonInComponent;
 
   const [billingDetails, setBillingDetails] = useState({
     firstName: 'Mark',
@@ -352,9 +358,28 @@ const CheckoutPage = () => {
                 ? { 'pre-selected-payment-method': sdkConfig.preSelectedPaymentMethod } : {})}
               {...(sdkConfig.hidePostCode
                 ? { 'hide-post-code': 'true' } : {})}
-            />
+            >
+              {/*
+                Docs §3.3: the Pay button can live INSIDE the component as a
+                slotted child, in which case Super positions it beneath the
+                payment details and marks it busy via data-super-busy. It is
+                rendered as a child unconditionally when the mode is on — the
+                component hides unslotted children until its shadow root
+                exists, so there is nothing to gate on isSdkReady here. The
+                handler guards the not-ready case instead.
+              */}
+              {payButtonInComponent && (
+                <SlottedPayButton
+                  onClick={handlePlaceOrder}
+                  disabled={!isSdkReady || loading}
+                  label={`Place Order — £${(sdkConfig.amount / 100).toFixed(2)}`}
+                />
+              )}
+            </super-checkout>
 
-            {isSdkReady && (
+            {/* Default method: the button sits outside the component and the
+                page owns its own busy state. */}
+            {!payButtonInComponent && isSdkReady && (
               <button
                 onClick={handlePlaceOrder}
                 disabled={loading}

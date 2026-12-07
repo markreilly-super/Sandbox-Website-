@@ -150,6 +150,7 @@ const AccountPage = () => {
       hidePostCode: false,
       preferNativeActions: true,
       displayAuth: false,
+      payButtonInComponent: false,
     };
   });
 
@@ -653,6 +654,29 @@ const AccountPage = () => {
           test and production bundles both carry (17 occurrences, checked 30 Nov 2026). It
           reaches the card iframe in the same config as <code>locale</code> and
           <code>countryCode</code>, so it only affects the card form.
+        </p>
+        <label style={labelStyle}>Pay Button Placement</label>
+        <select
+          style={inputStyle}
+          value={config.payButtonInComponent ? 'true' : 'false'}
+          onChange={e => setConfig({ ...config, payButtonInComponent: e.target.value === 'true' })}
+        >
+          <option value="false">outside (default) — page renders its own button</option>
+          <option value="true">inside — slot="pay-button" child of the component</option>
+        </select>
+        <p style={{ margin: '-8px 0 14px', fontSize: '11px', color: '#888' }}>
+          Embedded Payments §3.3. Inside mode renders the Pay button as a child of
+          <code>&lt;super-checkout&gt;</code> carrying <code>slot="pay-button"</code>; without
+          that attribute the component does not display it at all. Super then positions
+          the button beneath the payment details and sets <code>data-super-busy</code> on
+          the component while a payment submits, which the page's CSS uses to swap the
+          label for a spinner. The click handler is identical either way — it still calls
+          <code>superCheckout.submit()</code>. Styling stays entirely the page's.
+        </p>
+        <p style={{ margin: '-4px 0 14px', fontSize: '11px', color: '#888' }}>
+          Applied on the <strong>Embedded Payment</strong> page. The docs scope this to
+          custom integrations built against <code>payment.js</code> — the e-commerce
+          plugins render their own Pay button and do not support it.
         </p>
         {!config.preSelectedPaymentMethod && (
           <p style={{ margin: '0 0 12px', padding: '8px 10px', borderRadius: '6px', backgroundColor: '#fff8e1', border: '1px solid #ffc107', fontSize: '11px' }}>
