@@ -372,7 +372,7 @@ const CheckoutPage = () => {
                 <SlottedPayButton
                   onClick={handlePlaceOrder}
                   disabled={!isSdkReady || loading}
-                  label={`Place Order — £${(sdkConfig.amount / 100).toFixed(2)}`}
+                  label="Pay"
                 />
               )}
             </super-checkout>
