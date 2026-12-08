@@ -70,6 +70,12 @@ const UpsellCheckout = () => {
   // card for merchant-initiated charges; ON_SESSION is the one-click case,
   // which is what the component should offer a returning shopper.
   const [futureUsage, setFutureUsage] = useState('OFF_SESSION');
+  // Upsell flow's own savePaymentMethodOptions.futureUsage. '' means the key
+  // is omitted from /proceed entirely, which leaves the saved card on whatever
+  // futureUsage it already had — the shopper-declined-the-upsell path. Setting
+  // OFF_SESSION promotes an ON_SESSION card so renewals can be charged later.
+  const [upsellFutureUsage, setUpsellFutureUsage] = useState('');
+  const [cardCheck, setCardCheck] = useState(null);
   const [sessionToken, setSessionToken] = useState(null);
   const [checkoutSessionId, setCheckoutSessionId] = useState(null);
   const [customerId, setCustomerId] = useState(null);
@@ -271,6 +277,7 @@ const UpsellCheckout = () => {
     setCheckoutSessionId(null);
     try {
       const { customerId, enabledCard } = await loadCustomer();
+      setCustomerId(customerId);
       setCardLast4(enabledCard.card?.last4 || null);
       const sessRes = await fetch(`${API_BASE}/checkout-sessions`, {
         method: 'POST',
@@ -313,6 +320,25 @@ const UpsellCheckout = () => {
     }
   };
 
+  // ── checkSavedCard: Get the customer and read the card's futureUsage back ─
+  // The whole point of sending savePaymentMethodOptions on the upsell is that
+  // it rewrites the stored card. The raw payment method is kept in the result
+  // because the field that carries futureUsage is worth seeing verbatim rather
+  // than trusting a guess at its name.
+  const checkSavedCard = async () => {
+    setCardCheck({ loading: true });
+    try {
+      const cid = customerId || loadCustomerId();
+      if (!cid) throw new Error('No customer id on this page yet.');
+      const res = await fetch(`${API_BASE}/customers/${cid}`);
+      const data = await res.json();
+      const cards = (data.paymentMethods || []).filter(pm => pm.type === 'CARD');
+      setCardCheck({ loading: false, customerId: cid, cards });
+    } catch (err) {
+      setCardCheck({ loading: false, error: err.message || 'Lookup failed' });
+    }
+  };
+
   // ── handleUpsellPlaceOrder: submit locked session then /proceed ──────────
   const handleUpsellPlaceOrder = async () => {
     const upsellEl = document.querySelector('super-upsell-checkout');
@@ -347,6 +373,10 @@ const UpsellCheckout = () => {
           phone: billingRef.current.phone,
           externalReference: `UPSELL_ORDER_${Date.now()}`,
           upsellFlow: true,
+          customerId,
+          // Omitted entirely when blank — sending futureUsage: null would still
+          // be sending savePaymentMethodOptions, which is not the same request.
+          ...(upsellFutureUsage ? { futureUsage: upsellFutureUsage } : {}),
         }),
       });
       const proceedData = await response.json();
@@ -614,6 +644,66 @@ const UpsellCheckout = () => {
           <p style={{ color: '#666', fontSize: '14px', marginBottom: '28px' }}>
             Your saved card will be charged instantly — no card entry required.
           </p>
+
+          {/* The upsell's own futureUsage. The session is already locked to the
+              saved card, so this does not choose a card — it decides what this
+              payment does to the card's stored futureUsage. */}
+          <div style={{ marginBottom: '24px', padding: '12px 14px', borderRadius: '10px', backgroundColor: '#f9f9f9', border: '1px solid #e0e0e0' }}>
+            <div style={{ fontSize: '12px', fontWeight: '700', marginBottom: '6px' }}>
+              <code>customer.savePaymentMethodOptions.futureUsage</code> on /proceed
+            </div>
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+              {[
+                { value: '', label: 'not sent' },
+                { value: 'ON_SESSION', label: 'ON_SESSION' },
+                { value: 'OFF_SESSION', label: 'OFF_SESSION' },
+              ].map(o => (
+                <button
+                  key={o.value || 'omit'}
+                  onClick={() => setUpsellFutureUsage(o.value)}
+                  style={{
+                    padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                    fontFamily: 'monospace', border: '1px solid',
+                    borderColor: upsellFutureUsage === o.value ? '#5C4BBC' : '#ddd',
+                    backgroundColor: upsellFutureUsage === o.value ? '#5C4BBC' : '#fff',
+                    color: upsellFutureUsage === o.value ? '#fff' : '#333',
+                  }}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            <p style={{ margin: 0, fontSize: '11px', color: '#666' }}>
+              {upsellFutureUsage === 'OFF_SESSION'
+                ? 'The shopper added VIP. savePaymentMethodOptions is sent and the card becomes OFF_SESSION once this payment succeeds, so renewals can be charged with the shopper absent.'
+                : upsellFutureUsage === 'ON_SESSION'
+                ? 'Sent as ON_SESSION — the card stays one-click only. Useful to confirm the value is written, not just that it changes.'
+                : 'The shopper declined VIP. savePaymentMethodOptions is left out of /proceed altogether, so the card keeps the futureUsage it already had.'}
+            </p>
+            <p style={{ margin: '8px 0 0', fontSize: '11px', color: '#888' }}>
+              Confirm the result with Get Payment Methods for this customer after the payment.
+            </p>
+            <button
+              onClick={checkSavedCard}
+              style={{
+                marginTop: '10px', padding: '6px 12px', borderRadius: '6px', fontSize: '11px',
+                cursor: 'pointer', border: '1px solid #5C4BBC', backgroundColor: '#fff', color: '#5C4BBC',
+              }}
+            >
+              {cardCheck?.loading ? 'Checking…' : 'Check saved card'}
+            </button>
+            {cardCheck && !cardCheck.loading && (
+              <div style={{ marginTop: '10px', fontSize: '11px' }}>
+                {cardCheck.error && <span style={{ color: 'red' }}>{cardCheck.error}</span>}
+                {cardCheck.cards && cardCheck.cards.length === 0 && <span style={{ color: '#666' }}>No cards on this customer.</span>}
+                {(cardCheck.cards || []).map(pm => (
+                  <pre key={pm.id} style={{ margin: '0 0 8px', padding: '8px', backgroundColor: '#fff', border: '1px solid #e0e0e0', borderRadius: '6px', overflowX: 'auto', fontSize: '10px', lineHeight: 1.45 }}>
+{JSON.stringify(pm, null, 2)}
+                  </pre>
+                ))}
+              </div>
+            )}
+          </div>
 
           {sessionToken && (
             <super-upsell-checkout

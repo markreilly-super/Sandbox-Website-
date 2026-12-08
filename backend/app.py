@@ -584,6 +584,22 @@ def proceed_checkout(session_id):
         print(f"[proceed] savePaymentMethodOptions.futureUsage: {future_usage}")
     elif upsell_flow:
         payload["preferNativeActions"] = True
+        # The upsell session is already locked to the saved card, so this is not
+        # about choosing a card — it decides what this payment does to the
+        # card's stored futureUsage. Sent only when the page asks for it: the
+        # shopper who declines the upsell must produce a /proceed with no
+        # savePaymentMethodOptions at all, which leaves the card as it was.
+        future_usage = frontend_data.get("futureUsage")
+        if future_usage in ("ON_SESSION", "OFF_SESSION"):
+            payload["customer"] = {
+                "id": frontend_data.get("customerId"),
+                "savePaymentMethodOptions": {
+                    "futureUsage": future_usage,
+                },
+            }
+            print(f"[proceed][upsell] savePaymentMethodOptions.futureUsage: {future_usage}")
+        else:
+            print("[proceed][upsell] savePaymentMethodOptions: OMITTED")
 
     # Generic passthrough so any page can request inline 3DS without needing
     # its own flow flag.
