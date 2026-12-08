@@ -372,7 +372,7 @@ const CheckoutPage = () => {
                 <SlottedPayButton
                   onClick={handlePlaceOrder}
                   disabled={!isSdkReady || loading}
-                  label="Pay"
+                  label="Place Order"
                 />
               )}
             </super-checkout>
@@ -384,10 +384,10 @@ const CheckoutPage = () => {
                 onClick={handlePlaceOrder}
                 disabled={loading}
                 style={{
-                  width: '100%', marginTop: '25px', padding: '18px', backgroundColor: '#000', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '1.1rem', fontWeight: 'bold', cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.5 : 1
+                  width: '100%', marginTop: '25px', padding: '18px', backgroundColor: '#5C4BBC', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '1.1rem', fontWeight: 'bold', cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.5 : 1
                 }}
               >
-                {loading ? 'Processing Order...' : `Place Order — £${(sdkConfig.amount / 100).toFixed(2)}`}
+                {loading ? 'Processing Order...' : 'Place Order'}
               </button>
             )}
             
