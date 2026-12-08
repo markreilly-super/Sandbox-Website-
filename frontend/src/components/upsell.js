@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { proceedAddressFields } from '../walletAddress';
+import InitialPayOffSession from './initialPayOffSession';
 
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
 
@@ -36,6 +37,14 @@ const FLOWS = [
     description: 'Customer enters (or selects) a payment method which is saved. Uses super-single-checkout with configurable display.',
     badge: 'savePaymentMethod',
     color: '#1976d2',
+  },
+  {
+    id: 'initial-pay',
+    title: '04-01 Save card and take Payment',
+    emoji: '🔁',
+    description: 'Create the customer up front, then take an on-session payment that stores the card for later off-session charges.',
+    badge: 'offSession',
+    color: '#5C4BBC',
   },
 ];
 
@@ -441,7 +450,7 @@ const UpsellCheckout = () => {
               key={f.id}
               onClick={() => {
                 setFlow(f.id);
-                setStep(f.id === 'save-card' ? 'display-select' : 'basket');
+                setStep(f.id === 'save-card' ? 'display-select' : f.id === 'initial-pay' ? 'initial-pay' : 'basket');
               }}
               style={{
                 padding: '28px', borderRadius: '16px', border: '2px solid #e0e0e0',
@@ -459,6 +468,26 @@ const UpsellCheckout = () => {
             </div>
           ))}
         </div>
+      </div>
+    );
+  }
+
+  // ── INITIAL PAY OFF SESSION ───────────────────────────────────────────────
+  // Previously its own page at /initial-pay. The component is self-contained,
+  // so it is rendered whole here rather than unpicked into this page's step
+  // machine — only the flow picker and the back link belong to this page.
+  if (step === 'initial-pay') {
+    return (
+      <div>
+        <div className="layout-page" style={{ paddingBottom: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
+            <FlowBadge flow="initial-pay" />
+            <button onClick={() => { setFlow(null); setStep('flow-select'); }} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '13px', color: '#666', textDecoration: 'underline', padding: 0 }}>
+              ← Change flow
+            </button>
+          </div>
+        </div>
+        <InitialPayOffSession />
       </div>
     );
   }

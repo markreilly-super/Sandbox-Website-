@@ -11,8 +11,6 @@ import DepositFlow from './components/depositFlow';
 import SavedCardCheckout from './components/savedCardCheckout';
 import HomePage from './components/home';
 import RequestLog from './components/requestLog';
-import InitialPayOffSession from './components/initialPayOffSession';
-import TokenCheckout from './components/tokenCheckout';
 import WebhookLog from './components/webhookLog';
 import MockCheckout from './components/mockCheckout';
 import UpsellCheckout from './components/upsell';
@@ -22,7 +20,6 @@ import ClientMock from './components/clientMock';
 import CustomisationPage from './components/customisation';
 import ModalCheckout from './components/modalCheckout';
 import DropdownCheckout from './components/dropdownCheckout';
-import WalletLeak from './components/walletLeak';
 import OrchestratorFlow from './components/orchestrator';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -207,8 +204,6 @@ const App = () => {
         <Route path="/saved-card" element={<SavedCardCheckout />} />
         <Route path="/deposit" element={<DepositFlow />} />
         <Route path="/logs" element={<RequestLog />} />
-        <Route path="/initial-pay" element={<InitialPayOffSession />} />
-        <Route path="/token-checkout" element={<TokenCheckout />} />
         <Route path="/webhooks" element={<WebhookLog />} />
         <Route path="/mock-checkout" element={<MockCheckout />} />
         <Route path="/upsell" element={<UpsellCheckout />} />
@@ -218,7 +213,6 @@ const App = () => {
         <Route path="/customisation" element={<CustomisationPage />} />
         <Route path="/modal-checkout" element={<ModalCheckout />} />
         <Route path="/dropdown-checkout" element={<DropdownCheckout />} />
-        <Route path="/wallet-leak" element={<WalletLeak />} />
         <Route path="/orchestrator" element={<OrchestratorFlow />} />
         <Route path="/success" element={<Success />} />
         <Route path="/failure" element={<Failure />} />

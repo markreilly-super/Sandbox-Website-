@@ -130,24 +130,6 @@ const NavBar = () => {
               </Link>
               <Link
                 style={dropdownItemStyle}
-                to="/initial-pay"
-                onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
-              >
-                Initial Pay Off Session
-              </Link>
-              <Link
-                style={dropdownItemStyle}
-                to="/token-checkout"
-                onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
-              >
-                Token Checkout
-              </Link>
-              <Link
-                style={dropdownItemStyle}
                 to="/mock-checkout"
                 onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
                 onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
@@ -166,39 +148,12 @@ const NavBar = () => {
               </Link>
               <Link
                 style={dropdownItemStyle}
-                to="/card-validity"
-                onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
-              >
-                Card Validity
-              </Link>
-              <Link
-                style={dropdownItemStyle}
                 to="/bnpl-popup"
                 onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
                 onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
                 onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
               >
                 BNPL Popup
-              </Link>
-              <Link
-                style={dropdownItemStyle}
-                to="/client-mock"
-                onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
-              >
-                🧪 Client Mock
-              </Link>
-              <Link
-                style={dropdownItemStyle}
-                to="/customisation"
-                onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
-              >
-                🎨 Customisation
               </Link>
               <Link
                 style={dropdownItemStyle}
@@ -217,24 +172,6 @@ const NavBar = () => {
                 onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
               >
                 ▼ Dropdown Checkout
-              </Link>
-              <Link
-                style={dropdownItemStyle}
-                to="/wallet-leak"
-                onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
-              >
-                ⚠️ Wallet Handler Leak
-              </Link>
-              <Link
-                style={dropdownItemStyle}
-                to="/orchestrator"
-                onClick={() => { setDropdownOpen(false); setMenuOpen(false); }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3a3a3a'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
-              >
-                🔀 Orchestrator Flow
               </Link>
             </div>
           )}
