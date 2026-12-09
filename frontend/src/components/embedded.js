@@ -48,6 +48,18 @@ const normaliseWalletContact = (detail) => {
   };
 };
 
+// Minor units -> a display string, in whatever currency the SDK reported.
+// Intl throws on a currency code it does not know, so an unexpected code falls
+// back to printing the raw units rather than taking the page down.
+const formatMinor = (amount, currency) => {
+  try {
+    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency || 'GBP' })
+      .format((amount || 0) / 100);
+  } catch (e) {
+    return `${((amount || 0) / 100).toFixed(2)} ${currency || ''}`.trim();
+  }
+};
+
 const CheckoutPage = () => {
   const [sessionToken, setSessionToken] = useState(null);
   const [checkoutSessionId, setCheckoutSessionId] = useState(null);
@@ -102,6 +114,11 @@ const CheckoutPage = () => {
 
   const walletsListenerAdded = useRef(false);
 
+  // Latest value from registerUpdateAmountToPayTodayHandler, used to label the
+  // page's own Pay button. Null until the handler has fired at least once.
+  const [amountToPayToday, setAmountToPayToday] = useState(null);
+  const amountHandlerAdded = useRef(false);
+
   /**
    * REFINED READINESS CHECK
    * Instead of probing the Shadow DOM, we monitor the global window object.
@@ -127,6 +144,41 @@ const CheckoutPage = () => {
 
     return () => clearInterval(checkInterval);
   }, []);
+
+  // ── Amount to pay today (docs: Event Handlers -> "Amount to pay today") ───
+  // registerUpdateAmountToPayTodayHandler fires on every payment-method change
+  // with what is actually charged today: the full total for card and open
+  // banking, the first instalment for Pay in 3, and 0 for Pay Later. Without
+  // it a button that prints the order total is simply wrong by the time a Pay
+  // Later shopper submits.
+  //
+  // Only registered when the Pay button is OUTSIDE the component. With the
+  // button slotted inside, Super owns the rendering and the docs send that case
+  // to §3.3 instead, so there is nothing here for the page to relabel.
+  useEffect(() => {
+    if (payButtonInComponent || !sessionToken) return undefined;
+    amountHandlerAdded.current = false;
+    setAmountToPayToday(null);
+
+    // The element's methods attach shortly after it enters the DOM, so poll.
+    // DOMContentLoaded, window.load and customElements.whenDefined() all run
+    // too early to catch it.
+    const interval = setInterval(() => {
+      const el = document.querySelector('super-checkout');
+      if (!el?.registerUpdateAmountToPayTodayHandler || amountHandlerAdded.current) return;
+      amountHandlerAdded.current = true;
+      clearInterval(interval);
+      console.log('[AmountToPayToday] handler registered');
+
+      el.registerUpdateAmountToPayTodayHandler((event) => {
+        const { amount, currency } = event?.detail || {};
+        console.log('[AmountToPayToday] detail:', event?.detail);
+        setAmountToPayToday({ amount, currency });
+      });
+    }, 100);
+
+    return () => clearInterval(interval);
+  }, [sessionToken, payButtonInComponent]);
 
   // Register Apple Pay / Google Pay express button handler.
   // Must be registered BEFORE <super-checkout> renders so the SDK can show wallet buttons.
@@ -387,7 +439,11 @@ const CheckoutPage = () => {
                   width: '100%', marginTop: '25px', padding: '18px', backgroundColor: '#5C4BBC', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '1.1rem', fontWeight: 'bold', cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.5 : 1
                 }}
               >
-                {loading ? 'Processing Order...' : 'Place Order'}
+                {loading
+                  ? 'Processing Order...'
+                  : amountToPayToday
+                    ? `Place Order — Pay ${formatMinor(amountToPayToday.amount, amountToPayToday.currency)} today`
+                    : 'Place Order'}
               </button>
             )}
             
