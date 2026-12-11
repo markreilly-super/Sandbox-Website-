@@ -59,6 +59,17 @@ import OrchestratorFlow from './components/orchestrator';
       const version = localStorage.getItem('super_api_version') || '2026-04-01';
       const headers = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined) || {});
       headers.set('X-Api-Version', version);
+      // Shopper details live in Account Settings and ride along on every backend
+      // call, so no page has to thread them through its own request body. A
+      // stored empty string is a deliberate clear and is sent as such — the
+      // backend treats it as "omit this field", not "use the default". A key
+      // that was never set is left off entirely so the default still applies.
+      ['phone', 'email'].forEach((field) => {
+        const stored = localStorage.getItem(`super_shopper_${field}`);
+        if (stored !== null) {
+          headers.set(`X-Shopper-${field === 'phone' ? 'Phone' : 'Email'}`, stored);
+        }
+      });
       init = { ...init, headers };
     }
     return origFetch.call(this, input, init);

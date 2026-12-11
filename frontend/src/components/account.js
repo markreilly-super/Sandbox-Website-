@@ -76,6 +76,16 @@ const AccountPage = () => {
     return localStorage.getItem('super_credit_popup') !== 'false';
   });
 
+  // Shopper object sent on /checkout-sessions under 2026-08-01. These mirror the
+  // backend's own defaults so the fields show what is actually being sent rather
+  // than sitting empty; saving an empty field is a deliberate clear, and the
+  // backend omits that field rather than substituting the default back in.
+  const [shopper, setShopper] = useState(() => ({
+    phone: localStorage.getItem('super_shopper_phone') ?? '+4407462753524',
+    email: localStorage.getItem('super_shopper_email') ?? 'shopper@example.com',
+  }));
+  const [shopperSaved, setShopperSaved] = useState(false);
+
   // SDK debug logging toggle
   const [debugEnabled, setDebugEnabled] = useState(() => {
     return localStorage.getItem('_debug_') === 'true';
@@ -242,6 +252,13 @@ const AccountPage = () => {
   const handleCreditPopupChange = (enabled) => {
     localStorage.setItem('super_credit_popup', String(enabled));
     setCreditPopup(enabled);
+  };
+
+  const handleSaveShopper = () => {
+    localStorage.setItem('super_shopper_phone', shopper.phone.trim());
+    localStorage.setItem('super_shopper_email', shopper.email.trim());
+    setShopperSaved(true);
+    setTimeout(() => setShopperSaved(false), 2000);
   };
 
   const handleApiVersionChange = async (newVersion) => {
@@ -705,6 +722,39 @@ const AccountPage = () => {
             </button>
           ))}
         </div>
+
+        <h3 style={{ marginTop: '24px', marginBottom: '12px', fontSize: '14px', fontWeight: '600' }}>Shopper</h3>
+        <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#666' }}>
+          Sent as the <code>shopper</code> object on <code>/checkout-sessions</code>. Applies
+          to every scenario, not just this page. <code>2026-04-01</code> accepts the object and
+          ignores it, so it is only sent on <code>2026-08-01</code>.
+        </p>
+        <label style={labelStyle}>phone</label>
+        <input
+          style={inputStyle}
+          value={shopper.phone}
+          placeholder="+447…"
+          onChange={e => setShopper({ ...shopper, phone: e.target.value })}
+        />
+        <p style={{ margin: '-10px 0 14px', fontSize: '11px', color: '#888' }}>
+          Must be a real GB or US number in E.164 format — the API validates it, and Ofcom's
+          reserved <code>07700 900xxx</code> test range is rejected.
+        </p>
+        <label style={labelStyle}>email</label>
+        <input
+          style={inputStyle}
+          value={shopper.email}
+          placeholder="shopper@example.com"
+          onChange={e => setShopper({ ...shopper, email: e.target.value })}
+        />
+        <p style={{ margin: '-10px 0 14px', fontSize: '11px', color: '#888' }}>
+          Leave a field blank and save to drop it from the object. Blank both and the
+          <code>shopper</code> object is left out of the request altogether, which is how to
+          test what the component does without one.
+        </p>
+        <button onClick={handleSaveShopper} style={{ ...btnStyle, backgroundColor: '#5C4BBC', color: '#fff' }}>
+          {shopperSaved ? 'Saved' : 'Save Shopper'}
+        </button>
 
         <h3 style={{ marginTop: '24px', marginBottom: '12px', fontSize: '14px', fontWeight: '600' }}>Credit Popup</h3>
         <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#666' }}>

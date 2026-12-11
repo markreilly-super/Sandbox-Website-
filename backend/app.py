@@ -99,6 +99,50 @@ def resolve_api_version():
     return current_api_version
 
 
+DEFAULT_SHOPPER_PHONE = "+4407462753524"
+DEFAULT_SHOPPER_EMAIL = "shopper@example.com"
+
+
+def resolve_shopper(frontend_data):
+    """
+    Build the 2026-08-01 shopper object.
+
+    Account Settings is the single place these values are set, so they arrive on
+    the X-Shopper-* headers that the frontend stamps on every backend call —
+    the same pattern as X-Api-Version, and for the same reason: a page should
+    not have to pass them through its own request body to get them sent.
+
+    A request body field still wins, so a page (or the Client Mock) can override
+    for one call. Sending the header as an empty string is a deliberate clear:
+    it suppresses that field rather than falling back to the default, and
+    clearing both omits the shopper object entirely, which is how you test what
+    the component does without one.
+
+    The phone must be a real GB or US number in E.164 format — the API
+    validates it, and Ofcom's reserved 07700 900xxx test range is rejected.
+    """
+    def pick(body_key, header_name, default):
+        if body_key in frontend_data:
+            return frontend_data.get(body_key) or None
+        try:
+            if has_request_context():
+                header = request.headers.get(header_name)
+                if header is not None:
+                    return header.strip() or None
+        except Exception:
+            pass
+        return default
+
+    shopper = {}
+    phone = pick("shopperPhone", "X-Shopper-Phone", DEFAULT_SHOPPER_PHONE)
+    email = pick("shopperEmail", "X-Shopper-Email", DEFAULT_SHOPPER_EMAIL)
+    if phone:
+        shopper["phone"] = phone
+    if email:
+        shopper["email"] = email
+    return shopper
+
+
 def get_config():
     cfg = dict(CREDENTIALS[current_env])
     cfg['api_version'] = resolve_api_version()
@@ -444,15 +488,15 @@ def create_checkout():
 
     # 2026-08-01 adds a shopper object carrying the shopper's contact details.
     # 2026-04-01 accepts and silently ignores it, so it is only sent on the
-    # version that uses it. The phone must be a real GB or US number in E.164
-    # format — the API validates it, and Ofcom's reserved 07700 900xxx test
-    # range is rejected. Dummy values unless overridden.
+    # version that uses it. The values come from Account Settings — see
+    # resolve_shopper for how they arrive and how to clear them.
     if cfg['api_version'] == '2026-08-01':
-        payload["shopper"] = {
-            "phone": frontend_data.get("shopperPhone") or "+4407462753524",
-            "email": frontend_data.get("shopperEmail") or "shopper@example.com",
-        }
-        print(f"[checkout-sessions] shopper object: {payload['shopper']}")
+        shopper = resolve_shopper(frontend_data)
+        if shopper:
+            payload["shopper"] = shopper
+            print(f"[checkout-sessions] shopper object: {shopper}")
+        else:
+            print("[checkout-sessions] shopper object: OMITTED (cleared in Account Settings)")
 
     # Raw session override — lets the Client Mock page send a hand-edited
     # checkout-session body verbatim, so a client's exact request shape can be
