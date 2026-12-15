@@ -1,0 +1,378 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { proceedAddressFields } from '../walletAddress';
+
+const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
+
+const SUPER = {
+  purple: '#5C4BBC',
+  ink: '#1E0032',
+  border: '#e0e0e0',
+  muted: '#666',
+};
+
+const PRODUCT = {
+  name: 'Super Noise-Cancelling Headphones',
+  price: 4999,
+  emoji: '🎧',
+};
+
+const NEXT_DAY_DELIVERY = 499;
+
+// Every section is a <super-single-checkout> pointed at the SAME checkout
+// session token. payment-to-display decides what that instance renders; the
+// bundle's own enum accepts all six values, though the Express Wallets page
+// only documents EXPRESS_WALLETS.
+//
+// ownButton: whether the page renders the Place Order button for that section.
+// The wallet sections do not — Apple and Google render their own buttons
+// inside the component, which is why the amount cannot be passed at submit
+// time there. See the note on handleToggleNextDay.
+const SECTIONS = [
+  { id: 'card',      display: 'CARD',        title: 'Card',       emoji: '💳', ownButton: true },
+  { id: 'applepay',  display: 'APPLE_PAY',   title: 'Apple Pay',  emoji: '🍎', ownButton: false },
+  { id: 'googlepay', display: 'GOOGLE_PAY',  title: 'Google Pay', emoji: '🔵', ownButton: false },
+  { id: 'bnpl',      display: 'BNPL',        title: 'Pay Later',  emoji: '🛒', ownButton: true },
+];
+
+const EXPRESS = { id: 'express', display: 'EXPRESS_WALLETS', title: 'Express checkout', emoji: '⚡', ownButton: false };
+
+const ALL_SECTIONS = [EXPRESS, ...SECTIONS];
+
+const elementId = (id) => `ssc-${id}`;
+
+const money = (minor) => `£${(minor / 100).toFixed(2)}`;
+
+const SingleSessionCheckout = () => {
+  const [sessionToken, setSessionToken] = useState(null);
+  const [checkoutSessionId, setCheckoutSessionId] = useState(null);
+  const [sessionError, setSessionError] = useState('');
+  const [nextDay, setNextDay] = useState(false);
+  const [busySection, setBusySection] = useState(null);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [log, setLog] = useState([]);
+
+  const total = PRODUCT.price + (nextDay ? NEXT_DAY_DELIVERY : 0);
+
+  // Handlers registered on the components close over whatever the amount was
+  // when they were registered, so they read it from a ref instead.
+  const totalRef = useRef(total);
+  totalRef.current = total;
+
+  const sessionIdRef = useRef(null);
+  sessionIdRef.current = checkoutSessionId;
+
+  // registerWalletsHandler attaches a listener to window, not to the element,
+  // so one wallet confirmation reaches every section that registered one. The
+  // first handler to see it takes the payment and the rest stand down —
+  // without this the same session gets three /proceed calls from one tap.
+  const proceedClaimed = useRef(false);
+
+  const addLog = useCallback((msg) => {
+    const line = `${new Date().toLocaleTimeString()} — ${msg}`;
+    console.log(`[SingleSession] ${msg}`);
+    setLog(prev => [...prev.slice(-40), line]);
+  }, []);
+
+  // ── One session for the whole page ────────────────────────────────────────
+  const sessionRequested = useRef(false);
+
+  useEffect(() => {
+    // React 18's StrictMode runs effects twice in development. Without this
+    // guard the page would create two sessions and quietly use the second,
+    // which is the one thing this page exists to disprove.
+    if (sessionRequested.current) return;
+    sessionRequested.current = true;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/checkout-sessions`, { method: 'POST' });
+        const data = await res.json();
+        if (data.checkoutSessionToken) {
+          setSessionToken(data.checkoutSessionToken);
+          setCheckoutSessionId(data.checkoutSessionId);
+          addLog(`session created: ${data.checkoutSessionId}`);
+          addLog(`one token shared by all ${ALL_SECTIONS.length} components`);
+        } else {
+          setSessionError(data.detail || data.error || 'Failed to create session');
+        }
+      } catch (err) {
+        setSessionError(err.message);
+      }
+    })();
+  }, [addLog]);
+
+  // ── Wallet handler on every section that can produce a wallet payment ─────
+  useEffect(() => {
+    if (!sessionToken || !checkoutSessionId) return undefined;
+    const walletSections = ALL_SECTIONS.filter(s => !s.ownButton);
+    const registered = new Set();
+    proceedClaimed.current = false;
+
+    const interval = setInterval(() => {
+      walletSections.forEach((section) => {
+        if (registered.has(section.id)) return;
+        const el = document.getElementById(elementId(section.id));
+        if (typeof el?.registerWalletsHandler !== 'function') return;
+        registered.add(section.id);
+        addLog(`${section.id}: wallet handler registered`);
+
+        el.registerWalletsHandler(async (event) => {
+          if (proceedClaimed.current) {
+            addLog(`${section.id}: wallet event ignored — another section already claimed it`);
+            return;
+          }
+          proceedClaimed.current = true;
+          const detail = event.detail || {};
+          addLog(`${section.id}: wallet confirmed (${detail.type}) → proceed ${money(totalRef.current)}`);
+          await runProceed({
+            section: section.id,
+            amount: totalRef.current,
+            extra: proceedAddressFields(detail),
+            el,
+          });
+        });
+      });
+      if (registered.size === walletSections.length) clearInterval(interval);
+    }, 200);
+
+    return () => clearInterval(interval);
+    // runProceed is stable for the life of the session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionToken, checkoutSessionId, addLog]);
+
+  // ── The delivery toggle ───────────────────────────────────────────────────
+  // §3.2 is a submit-time mechanism: the new amount rides along on
+  // submit({ amount }), which the card and Pay Later sections below do. The
+  // wallet sections render Apple's and Google's own buttons, so there is no
+  // submit() call of ours to carry it — those go through updateAmount(), which
+  // the element exposes alongside submit(). Either way /proceed sends the real
+  // total, which is what is actually charged.
+  const handleToggleNextDay = (checked) => {
+    setNextDay(checked);
+    const newTotal = PRODUCT.price + (checked ? NEXT_DAY_DELIVERY : 0);
+    addLog(`next day delivery ${checked ? 'added' : 'removed'} → total ${money(newTotal)}`);
+
+    ALL_SECTIONS.forEach((section) => {
+      const el = document.getElementById(elementId(section.id));
+      if (typeof el?.updateAmount === 'function') {
+        el.updateAmount(newTotal);
+      }
+    });
+    addLog(`updateAmount(${newTotal}) called on every component — no session refetch`);
+  };
+
+  // ── Proceed, always against the one session ───────────────────────────────
+  const runProceed = async ({ section, amount, extra = {}, el }) => {
+    setErrorMessage('');
+    setBusySection(section);
+    try {
+      const res = await fetch(`${API_BASE}/checkout-sessions/${sessionIdRef.current}/proceed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount,
+          externalReference: `SINGLE_SESSION_${Date.now()}`,
+          preferNativeActions: true,
+          ...extra,
+        }),
+      });
+      const data = await res.json();
+      addLog(`${section}: proceed responded (${data.nativeNextAction ? 'nativeNextAction' : data.redirectUrl ? 'redirectUrl' : 'no action'})`);
+
+      if (data.nativeNextAction && typeof el?.handleNextAction === 'function') {
+        const result = await el.handleNextAction(data.nativeNextAction);
+        if (result.status === 'SUCCESS' && result.redirectUrl) {
+          window.location.href = result.redirectUrl;
+          return;
+        }
+        throw new Error(result.errorMessage || 'Authentication failed.');
+      }
+      if (data.redirectUrl) {
+        window.location.href = data.redirectUrl;
+        return;
+      }
+      throw new Error(data.detail || data.error || 'Proceed returned no redirect.');
+    } catch (err) {
+      proceedClaimed.current = false;
+      setErrorMessage(err.message);
+      addLog(`${section}: proceed failed — ${err.message}`);
+    } finally {
+      setBusySection(null);
+    }
+  };
+
+  // ── Place Order for the sections whose button is ours ──────────────────────
+  const handlePlaceOrder = async (section) => {
+    const el = document.getElementById(elementId(section.id));
+    if (typeof el?.submit !== 'function') {
+      setErrorMessage('The component is not ready yet.');
+      return;
+    }
+    setErrorMessage('');
+    setBusySection(section.id);
+    try {
+      addLog(`${section.id}: submit({ amount: ${total} })`);
+      const result = await el.submit({ amount: total });
+      if (result.status === 'FAILURE') {
+        throw new Error(result.errorMessage || 'Something went wrong. No money has been taken from your account.');
+      }
+      if (result.status !== 'SUCCESS') {
+        addLog(`${section.id}: submit returned ${result.status}`);
+        return;
+      }
+      proceedClaimed.current = true;
+      await runProceed({ section: section.id, amount: total, el });
+    } catch (err) {
+      setErrorMessage(err.message);
+      addLog(`${section.id}: submit failed — ${err.message}`);
+    } finally {
+      setBusySection(null);
+    }
+  };
+
+  // The component validates its props when it connects and throws if any are
+  // missing, so amount, the token and the currency go on as JSX attributes —
+  // present before insertion. paymentToDisplay has no attribute form and has to
+  // be set as a property, which is what every other page here does too.
+  //
+  // amount is PRODUCT.price on every instance and never changes: re-rendering
+  // with a new amount refetches the checkout session, which §3.2 exists to
+  // avoid. The delivery total travels by submit({ amount }) / updateAmount().
+  const renderComponent = (section) => (
+    <super-single-checkout
+      ref={el => {
+        if (!el) return;
+        el.paymentToDisplay = section.display;
+        el.displayAuth = false;
+        el.supportCreditPopup = true;
+      }}
+      id={elementId(section.id)}
+      key={section.id}
+      amount={PRODUCT.price}
+      currency="GBP"
+      checkout-session-token={sessionToken}
+      style={{ display: 'block' }}
+    />
+  );
+
+  const sectionBox = {
+    border: `1px solid ${SUPER.border}`,
+    borderRadius: '12px',
+    padding: '16px',
+    marginBottom: '16px',
+    backgroundColor: '#fff',
+  };
+
+  return (
+    <div style={{ maxWidth: '640px', margin: '0 auto', padding: '24px 16px 60px', fontFamily: 'system-ui, sans-serif', color: SUPER.ink }}>
+      <h1 style={{ fontSize: '22px', marginBottom: '4px' }}>One Session, Many Components</h1>
+      <p style={{ fontSize: '13px', color: SUPER.muted, marginTop: 0 }}>
+        Five <code>&lt;super-single-checkout&gt;</code> instances, one checkout session token
+        between them. Pay from any of them and the same session is the one that proceeds.
+      </p>
+
+      {sessionError && (
+        <p style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fdecea', color: '#c0392b', fontSize: '13px' }}>
+          {sessionError}
+        </p>
+      )}
+
+      <div style={{ ...sectionBox, borderColor: SUPER.purple }}>
+        <p style={{ margin: '0 0 4px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.06em', color: SUPER.muted }}>
+          Checkout session
+        </p>
+        <code style={{ fontSize: '12px', wordBreak: 'break-all' }}>
+          {checkoutSessionId || 'creating…'}
+        </code>
+      </div>
+
+      {/* ── Express wallets, at the top of the page ── */}
+      <div style={sectionBox}>
+        <h2 style={{ fontSize: '14px', margin: '0 0 10px' }}>{EXPRESS.emoji} {EXPRESS.title}</h2>
+        <p style={{ margin: '0 0 12px', fontSize: '12px', color: SUPER.muted }}>
+          <code>payment-to-display="EXPRESS_WALLETS"</code>. Buying from here skips the rest of
+          the page, and charges whatever the delivery toggle below is set to.
+        </p>
+        {sessionToken && renderComponent(EXPRESS)}
+      </div>
+
+      {/* ── The basket ── */}
+      <div style={sectionBox}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span style={{ fontSize: '32px' }}>{PRODUCT.emoji}</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 600, fontSize: '14px' }}>{PRODUCT.name}</div>
+            <div style={{ fontSize: '13px', color: SUPER.muted }}>{money(PRODUCT.price)}</div>
+          </div>
+        </div>
+
+        <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px', padding: '10px 12px', borderRadius: '8px', backgroundColor: nextDay ? '#f3f1fb' : '#fafafa', border: `1px solid ${nextDay ? SUPER.purple : SUPER.border}`, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={nextDay}
+            onChange={e => handleToggleNextDay(e.target.checked)}
+          />
+          <span style={{ flex: 1, fontSize: '13px' }}>Next day delivery</span>
+          <span style={{ fontSize: '13px', fontWeight: 600 }}>+{money(NEXT_DAY_DELIVERY)}</span>
+        </label>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '14px', paddingTop: '12px', borderTop: `1px solid ${SUPER.border}`, fontWeight: 700 }}>
+          <span>Total</span>
+          <span>{money(total)}</span>
+        </div>
+        <p style={{ margin: '8px 0 0', fontSize: '11px', color: SUPER.muted }}>
+          The components were mounted at {money(PRODUCT.price)} and never re-rendered. The new
+          total reaches them through <code>submit({'{ amount }'})</code> at submit time, and
+          through <code>updateAmount()</code> for the wallet buttons, which Super owns.
+        </p>
+      </div>
+
+      {/* ── One section per payment method ── */}
+      {SECTIONS.map(section => (
+        <div key={section.id} style={sectionBox}>
+          <h2 style={{ fontSize: '14px', margin: '0 0 10px' }}>{section.emoji} {section.title}</h2>
+          <p style={{ margin: '0 0 12px', fontSize: '12px', color: SUPER.muted }}>
+            <code>payment-to-display="{section.display}"</code>
+          </p>
+          {sessionToken && renderComponent(section)}
+          {section.ownButton && (
+            <button
+              onClick={() => handlePlaceOrder(section)}
+              disabled={busySection !== null}
+              style={{
+                width: '100%',
+                marginTop: '12px',
+                padding: '14px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: SUPER.purple,
+                color: '#fff',
+                fontWeight: 700,
+                fontSize: '14px',
+                cursor: busySection ? 'not-allowed' : 'pointer',
+                opacity: busySection ? 0.5 : 1,
+              }}
+            >
+              {busySection === section.id ? 'Processing…' : `Place Order — ${money(total)}`}
+            </button>
+          )}
+        </div>
+      ))}
+
+      {errorMessage && (
+        <p style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fdecea', color: '#c0392b', fontSize: '13px' }}>
+          {errorMessage}
+        </p>
+      )}
+
+      {/* ── Debug log ── */}
+      <div style={{ ...sectionBox, backgroundColor: '#1a1a1a', color: '#9fe870', fontFamily: 'monospace', fontSize: '11px' }}>
+        <div style={{ color: '#fff', marginBottom: '8px', fontWeight: 700 }}>Log</div>
+        {log.length === 0 ? <div style={{ color: '#888' }}>waiting…</div> : log.map((line, i) => (
+          <div key={i} style={{ whiteSpace: 'pre-wrap', marginBottom: '2px' }}>{line}</div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export default SingleSessionCheckout;

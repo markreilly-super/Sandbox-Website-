@@ -21,6 +21,7 @@ import CustomisationPage from './components/customisation';
 import ModalCheckout from './components/modalCheckout';
 import DropdownCheckout from './components/dropdownCheckout';
 import OrchestratorFlow from './components/orchestrator';
+import SingleSessionCheckout from './components/singleSession';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Global card-data interceptor – runs at module load time, before any SDK
@@ -225,6 +226,7 @@ const App = () => {
         <Route path="/modal-checkout" element={<ModalCheckout />} />
         <Route path="/dropdown-checkout" element={<DropdownCheckout />} />
         <Route path="/orchestrator" element={<OrchestratorFlow />} />
+        <Route path="/single-session" element={<SingleSessionCheckout />} />
         <Route path="/success" element={<Success />} />
         <Route path="/failure" element={<Failure />} />
       </Routes>
