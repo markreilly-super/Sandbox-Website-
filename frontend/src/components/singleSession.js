@@ -23,18 +23,30 @@ const NEXT_DAY_DELIVERY = 499;
 // bundle's own enum accepts all six values, though the Express Wallets page
 // only documents EXPRESS_WALLETS.
 //
-// ownButton: whether the page renders the Place Order button for that section.
-// The wallet sections do not — Apple and Google render their own buttons
-// inside the component, which is why the amount cannot be passed at submit
-// time there. See the note on handleToggleNextDay.
+// Three different ways the shopper starts a payment, one per section:
+//
+//   ownButton  — the page renders Place Order and calls submit({ amount }).
+//   trigger    — the page renders a button and calls triggerApplePay() /
+//                triggerGooglePay() on the element. The dedicated APPLE_PAY and
+//                GOOGLE_PAY modes hide the wallet's own button and put the
+//                pay-button slot in its place, so nothing opens the sheet
+//                unless you ask for it. Without a button here the shopper only
+//                has the component's "pay another way" link, which leaves the
+//                page for the hosted web flow.
+//   neither    — EXPRESS_WALLETS, where Super renders Apple's and Google's own
+//                buttons and owns the click.
+//
+// Every section still needs registerWalletsHandler: it is what receives the
+// result, and it is also what sets the SDK's expressWalletsSupported flag —
+// triggerApplePay() throws without it.
 const SECTIONS = [
   { id: 'card',      display: 'CARD',        title: 'Card',       emoji: '💳', ownButton: true },
-  { id: 'applepay',  display: 'APPLE_PAY',   title: 'Apple Pay',  emoji: '🍎', ownButton: false },
-  { id: 'googlepay', display: 'GOOGLE_PAY',  title: 'Google Pay', emoji: '🔵', ownButton: false },
+  { id: 'applepay',  display: 'APPLE_PAY',   title: 'Apple Pay',  emoji: '🍎', trigger: 'triggerApplePay' },
+  { id: 'googlepay', display: 'GOOGLE_PAY',  title: 'Google Pay', emoji: '🔵', trigger: 'triggerGooglePay' },
   { id: 'bnpl',      display: 'BNPL',        title: 'Pay Later',  emoji: '🛒', ownButton: true },
 ];
 
-const EXPRESS = { id: 'express', display: 'EXPRESS_WALLETS', title: 'Express checkout', emoji: '⚡', ownButton: false };
+const EXPRESS = { id: 'express', display: 'EXPRESS_WALLETS', title: 'Express checkout', emoji: '⚡' };
 
 const ALL_SECTIONS = [EXPRESS, ...SECTIONS];
 
@@ -229,27 +241,49 @@ const SingleSessionCheckout = () => {
     }
   };
 
-  // The component validates its props when it connects and throws if any are
-  // missing, so amount, the token and the currency go on as JSX attributes —
-  // present before insertion. paymentToDisplay has no attribute form and has to
-  // be set as a property, which is what every other page here does too.
+  // ── Open a wallet sheet in the dedicated APPLE_PAY / GOOGLE_PAY modes ────
+  // Resolving only means the sheet opened. The payment itself comes back
+  // through registerWalletsHandler, which is what calls /proceed — so there is
+  // deliberately no proceed here.
+  const handleTriggerWallet = async (section) => {
+    const el = document.getElementById(elementId(section.id));
+    if (typeof el?.[section.trigger] !== 'function') {
+      setErrorMessage(`${section.trigger}() is not available on the component yet.`);
+      return;
+    }
+    setErrorMessage('');
+    try {
+      addLog(`${section.id}: ${section.trigger}({ amount: ${total} })`);
+      await el[section.trigger]({ amount: total });
+      addLog(`${section.id}: sheet opened`);
+    } catch (err) {
+      // "registerWalletsHandler() must be called before triggering..." or
+      // "Apple Pay / Google Pay is not available for this checkout." — the
+      // second is what a browser without that wallet gives you.
+      setErrorMessage(err.message);
+      addLog(`${section.id}: ${section.trigger}() failed — ${err.message}`);
+    }
+  };
+
+  // Every prop goes on as a JSX attribute. The component validates on connect
+  // and throws if any required one is missing, and a React ref callback runs
+  // after the element is in the DOM — too late, intermittently. Setting
+  // paymentToDisplay from a ref worked about half the time; as an attribute it
+  // is there before the element is inserted.
   //
   // amount is PRODUCT.price on every instance and never changes: re-rendering
   // with a new amount refetches the checkout session, which §3.2 exists to
-  // avoid. The delivery total travels by submit({ amount }) / updateAmount().
+  // avoid. The delivery total travels by submit({ amount }) / trigger / updateAmount().
   const renderComponent = (section) => (
     <super-single-checkout
-      ref={el => {
-        if (!el) return;
-        el.paymentToDisplay = section.display;
-        el.displayAuth = false;
-        el.supportCreditPopup = true;
-      }}
       id={elementId(section.id)}
       key={section.id}
       amount={PRODUCT.price}
       currency="GBP"
       checkout-session-token={sessionToken}
+      payment-to-display={section.display}
+      display-auth="false"
+      support-credit-popup="true"
       style={{ display: 'block' }}
     />
   );
@@ -321,8 +355,9 @@ const SingleSessionCheckout = () => {
         </div>
         <p style={{ margin: '8px 0 0', fontSize: '11px', color: SUPER.muted }}>
           The components were mounted at {money(PRODUCT.price)} and never re-rendered. The new
-          total reaches them through <code>submit({'{ amount }'})</code> at submit time, and
-          through <code>updateAmount()</code> for the wallet buttons, which Super owns.
+          total reaches card and Pay Later through <code>submit({'{ amount }'})</code>, the two
+          dedicated wallet sections through <code>triggerApplePay({'{ amount }'})</code>, and the
+          express buttons — the only ones Super itself owns — through <code>updateAmount()</code>.
         </p>
       </div>
 
@@ -332,11 +367,13 @@ const SingleSessionCheckout = () => {
           <h2 style={{ fontSize: '14px', margin: '0 0 10px' }}>{section.emoji} {section.title}</h2>
           <p style={{ margin: '0 0 12px', fontSize: '12px', color: SUPER.muted }}>
             <code>payment-to-display="{section.display}"</code>
+            {section.trigger && ' — the wallet’s own button is hidden in this mode, so the button below calls '}
+            {section.trigger && <code>{section.trigger}()</code>}
           </p>
           {sessionToken && renderComponent(section)}
-          {section.ownButton && (
+          {(section.ownButton || section.trigger) && (
             <button
-              onClick={() => handlePlaceOrder(section)}
+              onClick={() => (section.trigger ? handleTriggerWallet(section) : handlePlaceOrder(section))}
               disabled={busySection !== null}
               style={{
                 width: '100%',
@@ -352,7 +389,11 @@ const SingleSessionCheckout = () => {
                 opacity: busySection ? 0.5 : 1,
               }}
             >
-              {busySection === section.id ? 'Processing…' : `Place Order — ${money(total)}`}
+              {busySection === section.id
+                ? 'Processing…'
+                : section.trigger
+                  ? `${section.emoji} Pay with ${section.title} — ${money(total)}`
+                  : `Place Order — ${money(total)}`}
             </button>
           )}
         </div>
