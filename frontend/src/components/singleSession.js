@@ -54,6 +54,32 @@ const elementId = (id) => `ssc-${id}`;
 
 const money = (minor) => `£${(minor / 100).toFixed(2)}`;
 
+// Two ways of wiring the wallet handler, chosen with ?handler= on the URL.
+//
+//   per-widget   (default) — registerWalletsHandler on each component that can
+//                            produce a wallet payment. What the page has always
+//                            done, and what the docs describe.
+//   queryselector          — registered once, on document.querySelector(
+//                            'super-single-checkout'), which is whichever
+//                            component happens to be first in the DOM: the
+//                            express one. Deliberately wrong. It reproduces a
+//                            merchant's bug, where the result of a payment the
+//                            customer started in one component is handled as
+//                            though it came from another.
+const HANDLER_MODES = {
+  'per-widget': 'per-widget',
+  queryselector: 'querySelector (bug repro)',
+};
+
+const readHandlerMode = () => {
+  try {
+    const param = new URLSearchParams(window.location.search).get('handler');
+    return param === 'queryselector' ? 'queryselector' : 'per-widget';
+  } catch (e) {
+    return 'per-widget';
+  }
+};
+
 const SingleSessionCheckout = () => {
   const [sessionToken, setSessionToken] = useState(null);
   const [checkoutSessionId, setCheckoutSessionId] = useState(null);
@@ -62,8 +88,16 @@ const SingleSessionCheckout = () => {
   const [busySection, setBusySection] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [log, setLog] = useState([]);
+  const [handlerMode] = useState(readHandlerMode);
 
   const total = PRODUCT.price + (nextDay ? NEXT_DAY_DELIVERY : 0);
+
+  // Which component the customer last touched. Pointer events are composed, so
+  // a click on Super's own Apple Pay button inside a shadow root still reaches
+  // the section wrapper and tells us where the payment started. Without it
+  // there is no way to say which component a wallet result belongs to, which is
+  // the whole point of the comparison.
+  const clickedSection = useRef(null);
 
   // Handlers registered on the components close over whatever the amount was
   // when they were registered, so they read it from a ref instead.
@@ -112,12 +146,57 @@ const SingleSessionCheckout = () => {
     })();
   }, [addLog]);
 
-  // ── Wallet handler on every section that can produce a wallet payment ─────
+  // ── Wallet handler registration ───────────────────────────────────────────
+  // The only difference between the two modes is which element(s) this effect
+  // calls registerWalletsHandler on. Everything else — one session, five
+  // components, the same amount updates — is identical, so a side-by-side run
+  // isolates the merchant's bug.
   useEffect(() => {
     if (!sessionToken || !checkoutSessionId) return undefined;
+    proceedClaimed.current = false;
+    clickedSection.current = null;
+    addLog(`handler mode: ${HANDLER_MODES[handlerMode]}`);
+
+    // attachedTo is the component the handler was registered on, which in
+    // queryselector mode is not necessarily the one the customer used.
+    const makeHandler = (attachedTo, el) => async (event) => {
+      const clicked = clickedSection.current;
+      const detail = event.detail || {};
+      addLog(`wallet result (${detail.type || 'unknown wallet'}) → handler attached to "${attachedTo}", customer clicked "${clicked || 'unknown'}"`);
+      if (clicked && clicked !== attachedTo) {
+        addLog(`⚠️ MISMATCH — the payment started in "${clicked}" but is being handled as "${attachedTo}"`);
+      }
+      if (proceedClaimed.current) {
+        addLog(`${attachedTo}: wallet result ignored — another handler already claimed it`);
+        return;
+      }
+      proceedClaimed.current = true;
+      addLog(`${attachedTo}: proceeding ${money(totalRef.current)} on session ${sessionIdRef.current}`);
+      await runProceed({
+        section: attachedTo,
+        amount: totalRef.current,
+        extra: proceedAddressFields(detail),
+        el,
+      });
+    };
+
+    // One handler, on whichever super-single-checkout the document hands back
+    // first. No other component gets one.
+    if (handlerMode === 'queryselector') {
+      const interval = setInterval(() => {
+        const el = document.querySelector('super-single-checkout');
+        if (typeof el?.registerWalletsHandler !== 'function') return;
+        clearInterval(interval);
+        const attachedTo = ALL_SECTIONS.find(s => elementId(s.id) === el.id)?.id || el.id || 'unknown';
+        addLog(`wallet handler registered ONCE, on document.querySelector('super-single-checkout') → "${attachedTo}"`);
+        addLog(`no handler registered on: ${ALL_SECTIONS.filter(s => s.id !== attachedTo).map(s => s.id).join(', ')}`);
+        el.registerWalletsHandler(makeHandler(attachedTo, el));
+      }, 200);
+      return () => clearInterval(interval);
+    }
+
     const walletSections = ALL_SECTIONS.filter(s => !s.ownButton);
     const registered = new Set();
-    proceedClaimed.current = false;
 
     const interval = setInterval(() => {
       walletSections.forEach((section) => {
@@ -126,22 +205,7 @@ const SingleSessionCheckout = () => {
         if (typeof el?.registerWalletsHandler !== 'function') return;
         registered.add(section.id);
         addLog(`${section.id}: wallet handler registered`);
-
-        el.registerWalletsHandler(async (event) => {
-          if (proceedClaimed.current) {
-            addLog(`${section.id}: wallet event ignored — another section already claimed it`);
-            return;
-          }
-          proceedClaimed.current = true;
-          const detail = event.detail || {};
-          addLog(`${section.id}: wallet confirmed (${detail.type}) → proceed ${money(totalRef.current)}`);
-          await runProceed({
-            section: section.id,
-            amount: totalRef.current,
-            extra: proceedAddressFields(detail),
-            el,
-          });
-        });
+        el.registerWalletsHandler(makeHandler(section.id, el));
       });
       if (registered.size === walletSections.length) clearInterval(interval);
     }, 200);
@@ -149,7 +213,7 @@ const SingleSessionCheckout = () => {
     return () => clearInterval(interval);
     // runProceed is stable for the life of the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionToken, checkoutSessionId, addLog]);
+  }, [sessionToken, checkoutSessionId, handlerMode, addLog]);
 
   // ── The delivery toggle ───────────────────────────────────────────────────
   // §3.2 is a submit-time mechanism: the new amount rides along on
@@ -193,12 +257,14 @@ const SingleSessionCheckout = () => {
       if (data.nativeNextAction && typeof el?.handleNextAction === 'function') {
         const result = await el.handleNextAction(data.nativeNextAction);
         if (result.status === 'SUCCESS' && result.redirectUrl) {
+          addLog(`✅ session ${sessionIdRef.current} — SUCCESS after native next action, handled by "${section}"`);
           window.location.href = result.redirectUrl;
           return;
         }
         throw new Error(result.errorMessage || 'Authentication failed.');
       }
       if (data.redirectUrl) {
+        addLog(`✅ session ${sessionIdRef.current} — SUCCESS, handled by "${section}", redirecting`);
         window.location.href = data.redirectUrl;
         return;
       }
@@ -206,7 +272,7 @@ const SingleSessionCheckout = () => {
     } catch (err) {
       proceedClaimed.current = false;
       setErrorMessage(err.message);
-      addLog(`${section}: proceed failed — ${err.message}`);
+      addLog(`❌ session ${sessionIdRef.current} — FAILED in "${section}": ${err.message}`);
     } finally {
       setBusySection(null);
     }
@@ -220,6 +286,7 @@ const SingleSessionCheckout = () => {
       return;
     }
     setErrorMessage('');
+    clickedSection.current = section.id;
     setBusySection(section.id);
     try {
       addLog(`${section.id}: submit({ amount: ${total} })`);
@@ -252,6 +319,7 @@ const SingleSessionCheckout = () => {
       return;
     }
     setErrorMessage('');
+    clickedSection.current = section.id;
     try {
       addLog(`${section.id}: ${section.trigger}({ amount: ${total} })`);
       await el[section.trigger]({ amount: total });
@@ -319,8 +387,29 @@ const SingleSessionCheckout = () => {
         </code>
       </div>
 
+      <div style={{
+        ...sectionBox,
+        borderColor: handlerMode === 'queryselector' ? '#e67e22' : SUPER.border,
+        backgroundColor: handlerMode === 'queryselector' ? '#fff6ec' : '#fff',
+      }}>
+        <p style={{ margin: '0 0 4px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.06em', color: SUPER.muted }}>
+          Handler mode
+        </p>
+        <div style={{ fontWeight: 700, fontSize: '14px' }}>{HANDLER_MODES[handlerMode]}</div>
+        <p style={{ margin: '6px 0 0', fontSize: '12px', color: SUPER.muted }}>
+          {handlerMode === 'queryselector'
+            ? 'registerWalletsHandler called once, on document.querySelector(\'super-single-checkout\') — the express component. No other component has a handler. This is the merchant\'s bug, reproduced on purpose.'
+            : 'registerWalletsHandler called on each component that can produce a wallet payment. This is the correct wiring.'}
+        </p>
+        <p style={{ margin: '8px 0 0', fontSize: '12px' }}>
+          {handlerMode === 'queryselector'
+            ? <a href="?handler=per-widget" style={{ color: SUPER.purple }}>Switch to per-widget →</a>
+            : <a href="?handler=queryselector" style={{ color: '#e67e22' }}>Switch to querySelector (bug repro) →</a>}
+        </p>
+      </div>
+
       {/* ── Express wallets, at the top of the page ── */}
-      <div style={sectionBox}>
+      <div style={sectionBox} onPointerDownCapture={() => { clickedSection.current = EXPRESS.id; }}>
         <h2 style={{ fontSize: '14px', margin: '0 0 10px' }}>{EXPRESS.emoji} {EXPRESS.title}</h2>
         <p style={{ margin: '0 0 12px', fontSize: '12px', color: SUPER.muted }}>
           <code>payment-to-display="EXPRESS_WALLETS"</code>. Buying from here skips the rest of
@@ -363,7 +452,7 @@ const SingleSessionCheckout = () => {
 
       {/* ── One section per payment method ── */}
       {SECTIONS.map(section => (
-        <div key={section.id} style={sectionBox}>
+        <div key={section.id} style={sectionBox} onPointerDownCapture={() => { clickedSection.current = section.id; }}>
           <h2 style={{ fontSize: '14px', margin: '0 0 10px' }}>{section.emoji} {section.title}</h2>
           <p style={{ margin: '0 0 12px', fontSize: '12px', color: SUPER.muted }}>
             <code>payment-to-display="{section.display}"</code>
