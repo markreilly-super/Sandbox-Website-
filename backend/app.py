@@ -484,13 +484,12 @@ def create_checkout():
     }
     frontend_data = request.get_json(silent=True) or {}
 
-    # Currency comes from Account Settings via the X-Currency header, the same
-    # resolution the proceed call uses, so the session and the payment that
-    # follows it can never disagree. A page can still override per request by
-    # sending `currency` in the body.
+    # No currency on the session body — deliberately, to find out whether the
+    # API needs it here or only on /proceed. The proceed call still sends the
+    # Account Settings choice. Put it back if sessions start defaulting to the
+    # wrong currency.
     payload = {
         "paymentInitiatorId": cfg['initiator_id'],
-        "currency": resolve_currency(frontend_data),
     }
 
     customer_id = frontend_data.get("customerId")
@@ -538,7 +537,6 @@ def create_checkout():
     if isinstance(raw_session, dict):
         payload = dict(raw_session)
         payload.setdefault("paymentInitiatorId", cfg['initiator_id'])
-        payload.setdefault("currency", resolve_currency(frontend_data))
         print(f"[checkout-sessions] RAW session override: {payload}")
 
     try:
