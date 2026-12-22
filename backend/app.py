@@ -43,8 +43,8 @@ CREDENTIALS = {
     },
     'staging': {
         'api_key': "sk_stag_XrVGCPkQVU2c7ARBZ871bWe4LrWNEq7IvLgcu15X",
-        'initiator_id': "a0b74b66-064b-44de-b7b2-a834ce02a05b",
-        'brand_id': "2369ee0b-1d15-48da-9401-79ea1f0dc87f",
+        'initiator_id': "e5e91d66-6068-4be4-a215-553234cff36b",
+        'brand_id': "7d1951a7-29ae-4156-b10f-2fae0105b7f0",
         'base_url': "https://api.staging.superpayments.com",
         'webhook_secret': os.environ.get('SUPER_STAG_WEBHOOK_SECRET', ''),
     },
