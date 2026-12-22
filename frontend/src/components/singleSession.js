@@ -80,6 +80,30 @@ const readHandlerMode = () => {
   }
 };
 
+// A separate switch from ?handler=, turned on with ?test=unregister. It adds
+// controls for calling unregisterWalletHandler() on one component at a time,
+// to answer whether that call is scoped to the element it is made on or to
+// every component sharing the page and session. Off, the page behaves exactly
+// as it did before.
+const readTestMode = () => {
+  try {
+    return new URLSearchParams(window.location.search).get('test') === 'unregister'
+      ? 'unregister'
+      : null;
+  } catch (e) {
+    return null;
+  }
+};
+
+const safeJson = (value) => {
+  if (value === undefined || value === null) return String(value);
+  try {
+    return JSON.stringify(value);
+  } catch (e) {
+    return String(value);
+  }
+};
+
 const SingleSessionCheckout = () => {
   const [sessionToken, setSessionToken] = useState(null);
   const [checkoutSessionId, setCheckoutSessionId] = useState(null);
@@ -89,6 +113,16 @@ const SingleSessionCheckout = () => {
   const [errorMessage, setErrorMessage] = useState('');
   const [log, setLog] = useState([]);
   const [handlerMode] = useState(readHandlerMode);
+  const [testMode] = useState(readTestMode);
+
+  // What we believe about each component's handler, from the calls this page
+  // has made: true registered, false unregistered, undefined never registered.
+  // It is our own bookkeeping — the SDK exposes no way to ask.
+  const [handlerStatus, setHandlerStatus] = useState({});
+
+  // The handler function each component was given, kept so "Re-register all"
+  // can hand back the same one rather than a fresh closure.
+  const handlerRegistry = useRef({});
 
   const total = PRODUCT.price + (nextDay ? NEXT_DAY_DELIVERY : 0);
 
@@ -157,6 +191,30 @@ const SingleSessionCheckout = () => {
     clickedSection.current = null;
     addLog(`handler mode: ${HANDLER_MODES[handlerMode]}`);
 
+    handlerRegistry.current = {};
+    setHandlerStatus({});
+
+    // In test mode every handler is wrapped so that firing is visible in its
+    // own right, separately from whatever the handler then decides to do.
+    const instrument = (name, handler) => async (event) => {
+      const timestamp = new Date().toISOString();
+      const payload = event?.detail ?? null;
+      console.log('[SingleSession][unregister-test] handler fired', {
+        component: name,
+        timestamp,
+        payload,
+      });
+      addLog(`🔔 handler FIRED on "${name}" @ ${timestamp} — payload: ${safeJson(payload)}`);
+      return handler(event);
+    };
+
+    const register = (id, el, handler) => {
+      const wrapped = testMode === 'unregister' ? instrument(id, handler) : handler;
+      handlerRegistry.current[id] = wrapped;
+      el.registerWalletsHandler(wrapped);
+      setHandlerStatus(prev => ({ ...prev, [id]: true }));
+    };
+
     // attachedTo is the component the handler was registered on, which in
     // queryselector mode is not necessarily the one the customer used.
     const makeHandler = (attachedTo, el) => async (event) => {
@@ -190,7 +248,7 @@ const SingleSessionCheckout = () => {
         const attachedTo = ALL_SECTIONS.find(s => elementId(s.id) === el.id)?.id || el.id || 'unknown';
         addLog(`wallet handler registered ONCE, on document.querySelector('super-single-checkout') → "${attachedTo}"`);
         addLog(`no handler registered on: ${ALL_SECTIONS.filter(s => s.id !== attachedTo).map(s => s.id).join(', ')}`);
-        el.registerWalletsHandler(makeHandler(attachedTo, el));
+        register(attachedTo, el, makeHandler(attachedTo, el));
       }, 200);
       return () => clearInterval(interval);
     }
@@ -205,7 +263,7 @@ const SingleSessionCheckout = () => {
         if (typeof el?.registerWalletsHandler !== 'function') return;
         registered.add(section.id);
         addLog(`${section.id}: wallet handler registered`);
-        el.registerWalletsHandler(makeHandler(section.id, el));
+        register(section.id, el, makeHandler(section.id, el));
       });
       if (registered.size === walletSections.length) clearInterval(interval);
     }, 200);
@@ -213,7 +271,57 @@ const SingleSessionCheckout = () => {
     return () => clearInterval(interval);
     // runProceed is stable for the life of the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionToken, checkoutSessionId, handlerMode, addLog]);
+  }, [sessionToken, checkoutSessionId, handlerMode, testMode, addLog]);
+
+  // ── Unregister test controls ──────────────────────────────────────────────
+  // Only rendered under ?test=unregister. Each one acts on a single element,
+  // which is exactly the thing in question.
+  const unregisterOne = (id) => {
+    const el = document.getElementById(elementId(id));
+    if (typeof el?.unregisterWalletHandler !== 'function') {
+      addLog(`${id}: unregisterWalletHandler() is not available on the component`);
+      return;
+    }
+    el.unregisterWalletHandler();
+    setHandlerStatus(prev => ({ ...prev, [id]: false }));
+    addLog(`${id} handler unregistered`);
+  };
+
+  const reregisterAll = () => {
+    const ids = Object.keys(handlerRegistry.current);
+    if (ids.length === 0) {
+      addLog('nothing to re-register — no handler has been registered yet');
+      return;
+    }
+    ids.forEach((id) => {
+      const el = document.getElementById(elementId(id));
+      if (typeof el?.registerWalletsHandler !== 'function') {
+        addLog(`${id}: registerWalletsHandler() is not available on the component`);
+        return;
+      }
+      // Registering over a live registration would leave the previous window
+      // listener attached with no controller left to abort it, so anything we
+      // still believe is registered is cleared first.
+      if (handlerStatus[id] === true && typeof el.unregisterWalletHandler === 'function') {
+        el.unregisterWalletHandler();
+        addLog(`${id}: cleared the existing registration first`);
+      }
+      el.registerWalletsHandler(handlerRegistry.current[id]);
+      setHandlerStatus(prev => ({ ...prev, [id]: true }));
+      addLog(`${id}: handler re-registered`);
+    });
+  };
+
+  const showHandlerStatus = () => {
+    addLog('— handler status (what this page believes, from the calls it made) —');
+    ALL_SECTIONS.forEach((section) => {
+      const state = handlerStatus[section.id];
+      const label = state === true ? 'REGISTERED'
+        : state === false ? 'UNREGISTERED'
+        : 'never registered';
+      addLog(`   ${section.id}: ${label}`);
+    });
+  };
 
   // ── The delivery toggle ───────────────────────────────────────────────────
   // §3.2 is a submit-time mechanism: the new amount rides along on
@@ -407,6 +515,51 @@ const SingleSessionCheckout = () => {
             : <a href="?handler=queryselector" style={{ color: '#e67e22' }}>Switch to querySelector (bug repro) →</a>}
         </p>
       </div>
+
+      {testMode === 'unregister' && (
+        <div style={{ ...sectionBox, borderColor: '#2980b9', backgroundColor: '#eef6fc' }}>
+          <p style={{ margin: '0 0 4px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.06em', color: SUPER.muted }}>
+            Test mode — unregisterWalletHandler scope
+          </p>
+          <p style={{ margin: '0 0 10px', fontSize: '12px' }}>
+            Does <code>unregisterWalletHandler()</code> affect only the element it is called
+            on, or every component on the page and session? Every handler below logs when it
+            fires, so the log answers it.
+          </p>
+          <ol style={{ margin: '0 0 12px 18px', padding: 0, fontSize: '12px', lineHeight: 1.6 }}>
+            <li>Click <strong>Unregister EXPRESS handler</strong>.</li>
+            <li>Pay with Google Pay from the <strong>Google Pay section</strong>, not express.</li>
+            <li>Read the log: did the Google Pay section&rsquo;s handler fire, and did the payment complete?</li>
+            <li>Then the other way round — <strong>Re-register all</strong>, unregister the Google Pay
+                section, and pay with express Google Pay.</li>
+          </ol>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {[
+              { label: 'Unregister EXPRESS handler', onClick: () => unregisterOne('express') },
+              { label: 'Unregister GOOGLE PAY SECTION handler', onClick: () => unregisterOne('googlepay') },
+              { label: 'Re-register all handlers', onClick: reregisterAll },
+              { label: 'Show handler status', onClick: showHandlerStatus },
+            ].map(btn => (
+              <button
+                key={btn.label}
+                onClick={btn.onClick}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #2980b9',
+                  backgroundColor: '#fff',
+                  color: '#2980b9',
+                  fontWeight: 600,
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ── Express wallets, at the top of the page ── */}
       <div style={sectionBox} onPointerDownCapture={() => { clickedSection.current = EXPRESS.id; }}>
