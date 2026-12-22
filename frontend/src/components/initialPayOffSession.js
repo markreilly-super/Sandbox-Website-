@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { money } from '../currency';
+import { getCurrency, money } from '../currency';
 
 // TO REVERT TO LOCALHOST: change back to 'http://localhost:5000'
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
@@ -356,6 +356,7 @@ const InitialPayOffSession = () => {
               <super-checkout
                 key={sessionToken}
                 amount={String(sdkConfig.amount)}
+                currency={getCurrency()}
                 checkout-session-token={sessionToken}
                 {...(sdkConfig.hidePostCode
                   ? { 'hide-post-code': 'true' } : {})}

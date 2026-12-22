@@ -402,6 +402,7 @@ const CheckoutPage = () => {
             <super-checkout
               key={refreshKey}
               amount={String(sdkConfig.amount)}
+              currency={getCurrency()}
               checkout-session-token={sessionToken}
               title={sdkConfig.title}
               subtitle={sdkConfig.subtitle}

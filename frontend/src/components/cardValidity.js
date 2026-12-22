@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { money } from '../currency';
+import { getCurrency, money } from '../currency';
 import { proceedAddressFields } from '../walletAddress';
 
 // NGROK: set to '' to proxy via React dev server (ngrok mode)
@@ -403,6 +403,7 @@ const CardValidityCheckout = () => {
             <super-checkout
               key={refreshKey}
               amount={String(sdkConfig.amount)}
+              currency={getCurrency()}
               checkout-session-token={sessionToken}
               title={sdkConfig.title}
               subtitle={sdkConfig.subtitle}

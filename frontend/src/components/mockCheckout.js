@@ -955,6 +955,7 @@ const MockCheckout = () => {
                     <super-checkout
                       key={sessionToken}
                       amount={String(PRODUCT.price)}
+                      currency={getCurrency()}
                       checkout-session-token={sessionToken}
                       title="Secure Checkout"
                       subtitle="Pay with Super and earn cash rewards"
