@@ -54,6 +54,102 @@ const elementId = (id) => `ssc-${id}`;
 
 const money = (minor) => `£${(minor / 100).toFixed(2)}`;
 
+// ── ?test=cardhandler ──────────────────────────────────────────────────────
+// The card component normally gets no wallet handler: it has its own Place
+// Order button and goes through submit(). The question this mode exists to
+// answer is whether registering one on it anyway brings Apple Pay and Google
+// Pay buttons back inside the card component, on an account where
+// config_checkout_hide_card_express_wallets is on.
+//
+// With ?test=cardhandler the registration happens only when you press the
+// button. Add &cardOnLoad=1 and it happens during the normal registration
+// pass instead, alongside the other components — in case the flag is read
+// once at mount and a later call is too late to change anything.
+const readTestMode = () => {
+  try {
+    return new URLSearchParams(window.location.search).get('test') === 'cardhandler'
+      ? 'cardhandler'
+      : null;
+  } catch (e) {
+    return null;
+  }
+};
+
+const readCardOnLoad = () => {
+  try {
+    return new URLSearchParams(window.location.search).get('cardOnLoad') === '1';
+  } catch (e) {
+    return false;
+  }
+};
+
+// Anything whose tag, id, class or label looks like a wallet button. The SDK
+// renders these inside nested shadow roots, so the scan walks into every
+// shadowRoot it meets.
+const WALLET_HINTS = ['apple-pay', 'applepay', 'google-pay', 'googlepay', 'gpay'];
+
+const looksLikeWalletButton = (el) => {
+  const tag = el.tagName.toLowerCase();
+  const attrs = `${el.id || ''} ${typeof el.className === 'string' ? el.className : ''} ${el.getAttribute?.('aria-label') || ''} ${el.getAttribute?.('part') || ''}`.toLowerCase();
+  return WALLET_HINTS.some(hint => tag.includes(hint) || attrs.includes(hint));
+};
+
+const isVisible = (el) => {
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+};
+
+// Returns { visible, hidden, iframes } describing what the card component
+// currently contains.
+//
+// The honest caveat, and the reason the size probe below exists: the card
+// component renders its payment UI inside a cross-origin iframe on
+// web-checkout.*.superpayments.com. Nothing inside that iframe is readable
+// from this page, so this scan can only see wallet buttons the SDK puts in
+// the component's own shadow DOM. "no visible wallet buttons" therefore means
+// "none outside the iframe", never "definitely none" — the authoritative
+// check is looking at the page.
+const scanForWalletButtons = (root, depth = 0, found = { visible: [], hidden: [], iframes: 0 }) => {
+  if (!root || depth > 10) return found;
+  root.querySelectorAll('*').forEach((el) => {
+    if (el.tagName.toLowerCase() === 'iframe') found.iframes += 1;
+    if (looksLikeWalletButton(el)) {
+      const label = `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}`;
+      (isVisible(el) ? found.visible : found.hidden).push(label);
+    }
+    if (el.shadowRoot) scanForWalletButtons(el.shadowRoot, depth + 1, found);
+  });
+  return found;
+};
+
+// Wallet buttons appearing inside the component would make it taller, so the
+// rendered height is a readable proxy for what the DOM scan cannot reach.
+// Compare the number across a register call, and against the express
+// component, which is the same SDK component with wallets switched on.
+const measure = (el) => {
+  if (!el) return 'not found';
+  const own = Math.round(el.getBoundingClientRect().height);
+  const frames = [...(el.shadowRoot || el).querySelectorAll('iframe')]
+    .map(f => Math.round(f.getBoundingClientRect().height));
+  return `height ${own}px${frames.length ? `, iframe(s) ${frames.join('/')}px` : ''}`;
+};
+
+const describeWalletButtons = (el) => {
+  if (!el) return 'card component not found';
+  const found = scanForWalletButtons(el.shadowRoot || el);
+  const parts = [];
+  parts.push(found.visible.length
+    ? `VISIBLE wallet buttons: ${found.visible.join(', ')}`
+    : 'no wallet buttons in the component\'s own DOM');
+  if (found.hidden.length) parts.push(`present but not rendered: ${found.hidden.join(', ')}`);
+  parts.push(`card ${measure(el)}`);
+  parts.push(`express ${measure(document.getElementById(elementId('express')))}`);
+  if (found.iframes) {
+    parts.push(`${found.iframes} cross-origin iframe(s) — contents unreadable, so judge by eye and by the heights above`);
+  }
+  return parts.join(' | ');
+};
+
 const SingleSessionCheckout = () => {
   const [sessionToken, setSessionToken] = useState(null);
   const [checkoutSessionId, setCheckoutSessionId] = useState(null);
@@ -62,6 +158,12 @@ const SingleSessionCheckout = () => {
   const [busySection, setBusySection] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [log, setLog] = useState([]);
+  const [testMode] = useState(readTestMode);
+  const [cardOnLoad] = useState(readCardOnLoad);
+
+  // The handler factory, lifted out of the effect so the test buttons can make
+  // the card component exactly the same handler the others got.
+  const makeHandlerRef = useRef(null);
 
   const total = PRODUCT.price + (nextDay ? NEXT_DAY_DELIVERY : 0);
 
@@ -103,6 +205,11 @@ const SingleSessionCheckout = () => {
           setCheckoutSessionId(data.checkoutSessionId);
           addLog(`session created: ${data.checkoutSessionId}`);
           addLog(`one token shared by all ${ALL_SECTIONS.length} components`);
+          if (readTestMode() === 'cardhandler') {
+            setTimeout(() => {
+              addLog(`baseline, card on load${readCardOnLoad() ? ' (handler registered on load)' : ' (no handler)'} → ${describeWalletButtons(document.getElementById(elementId('card')))}`);
+            }, 2500);
+          }
         } else {
           setSessionError(data.detail || data.error || 'Failed to create session');
         }
@@ -139,7 +246,15 @@ const SingleSessionCheckout = () => {
       });
     };
 
+    makeHandlerRef.current = makeHandler;
+
+    // The card section is in this list only under ?test=cardhandler&cardOnLoad=1.
+    // Everywhere else it is left alone, exactly as before.
     const walletSections = ALL_SECTIONS.filter(s => !s.ownButton);
+    if (testMode === 'cardhandler' && cardOnLoad) {
+      const card = ALL_SECTIONS.find(s => s.id === 'card');
+      if (card) walletSections.push(card);
+    }
     const registered = new Set();
 
     const interval = setInterval(() => {
@@ -157,7 +272,54 @@ const SingleSessionCheckout = () => {
     return () => clearInterval(interval);
     // runProceed is stable for the life of the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionToken, checkoutSessionId, addLog]);
+  }, [sessionToken, checkoutSessionId, testMode, cardOnLoad, addLog]);
+
+  // ── Card handler test controls ────────────────────────────────────────────
+  // Every register/unregister is followed by a look at what the card component
+  // actually contains, now and two seconds later, because the component may
+  // re-render after the call rather than during it.
+  const probeCard = (label) => {
+    const el = document.getElementById(elementId('card'));
+    addLog(`${label} → ${describeWalletButtons(el)}`);
+    setTimeout(() => {
+      addLog(`${label} (after 2s) → ${describeWalletButtons(document.getElementById(elementId('card')))}`);
+    }, 2000);
+  };
+
+  const registerOnCard = () => {
+    const el = document.getElementById(elementId('card'));
+    if (typeof el?.registerWalletsHandler !== 'function') {
+      addLog('card: registerWalletsHandler() is not available on the component');
+      return;
+    }
+    if (!makeHandlerRef.current) {
+      addLog('card: no handler to register yet — wait for the session');
+      return;
+    }
+    el.registerWalletsHandler(makeHandlerRef.current('card', el));
+    addLog('card handler registered');
+    probeCard('card after register');
+  };
+
+  const unregisterOnCard = () => {
+    const el = document.getElementById(elementId('card'));
+    if (typeof el?.unregisterWalletHandler !== 'function') {
+      addLog('card: unregisterWalletHandler() is not available on the component');
+      return;
+    }
+    el.unregisterWalletHandler();
+    addLog('card handler unregistered');
+    // Worth remembering while reading the result: this also clears the SDK's
+    // page-wide expressWalletsSupported flag, so the trigger buttons in the
+    // Apple Pay and Google Pay sections will stop working until something
+    // registers again.
+    addLog('note: unregistering also clears the page-wide wallet flag — the Apple Pay / Google Pay trigger buttons will now fail until a handler is registered again');
+    probeCard('card after unregister');
+  };
+
+  const reloadWithCardOnLoad = () => {
+    window.location.search = '?test=cardhandler&cardOnLoad=1';
+  };
 
   // ── The delivery toggle ───────────────────────────────────────────────────
   // §3.2 is a submit-time mechanism: the new amount rides along on
@@ -328,6 +490,53 @@ const SingleSessionCheckout = () => {
           {checkoutSessionId || 'creating…'}
         </code>
       </div>
+
+      {testMode === 'cardhandler' && (
+        <div style={{ ...sectionBox, borderColor: '#8e44ad', backgroundColor: '#f6eefb' }}>
+          <p style={{ margin: '0 0 4px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.06em', color: SUPER.muted }}>
+            Test mode — wallet handler on the card component
+          </p>
+          <p style={{ margin: '0 0 10px', fontSize: '12px' }}>
+            Does registering a wallet handler on the <strong>card</strong> component bring Apple Pay
+            and Google Pay buttons back inside it, with
+            <code> config_checkout_hide_card_express_wallets</code> on for this account? Every
+            register and unregister below is followed by a scan of the card component, immediately
+            and again two seconds later.
+            {cardOnLoad && <strong> cardOnLoad=1 is active — the card got a handler at page load.</strong>}
+          </p>
+          <ol style={{ margin: '0 0 12px 18px', padding: 0, fontSize: '12px', lineHeight: 1.6 }}>
+            <li>Load this page without <code>cardOnLoad</code> and confirm the wallet buttons are
+                <strong> not</strong> shown inside the card component.</li>
+            <li>Click <strong>Register handler on CARD</strong>. Do they appear?</li>
+            <li>Click <strong>Reload with card handler on load</strong>. Do they show on page load?</li>
+            <li>Each time, check the express section at the top still looks and works as normal.</li>
+          </ol>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {[
+              { label: 'Register handler on CARD', onClick: registerOnCard },
+              { label: 'Unregister handler on CARD', onClick: unregisterOnCard },
+              { label: 'Reload with card handler on load', onClick: reloadWithCardOnLoad },
+            ].map(btn => (
+              <button
+                key={btn.label}
+                onClick={btn.onClick}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #8e44ad',
+                  backgroundColor: '#fff',
+                  color: '#8e44ad',
+                  fontWeight: 600,
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ── Express wallets, at the top of the page ── */}
       <div style={sectionBox}>
