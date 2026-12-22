@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getCurrency, money } from '../currency';
 import { proceedAddressFields } from '../walletAddress';
 
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
@@ -11,7 +12,7 @@ const PRODUCT = {
   name: 'Super Wireless Headphones',
   description: 'Premium noise-cancelling headphones with 30-hour battery life, adaptive ANC, and hi-res audio.',
   price: 4999,
-  priceDisplay: '£49.99',
+  get priceDisplay() { return money(this.price); },
   emoji: '🎧',
 };
 
@@ -19,7 +20,7 @@ const UPSELL_PRODUCT = {
   name: 'Super Carry Case',
   description: 'Premium travel case with custom-fit foam protection designed for your new headphones.',
   price: 1999,
-  priceDisplay: '£19.99',
+  get priceDisplay() { return money(this.price); },
   emoji: '🎒',
 };
 
@@ -845,7 +846,7 @@ const MockCheckout = () => {
                 id="super-single-checkout-express"
                 amount={String(PRODUCT.price)}
                 checkout-session-token={expressSessionToken}
-                currency="GBP"
+                currency={getCurrency()}
               />
             ) : (
               <div style={{ textAlign: 'center', fontSize: '13px', color: '#bbb', padding: '12px 0' }}>
@@ -977,7 +978,7 @@ const MockCheckout = () => {
                             letterSpacing: '0.3px', opacity: loading ? 0.8 : 1,
                           }}
                         >
-                          🔒 PLACE YOUR ORDER + VIP | £{(TIERS.vip.amount / 100).toFixed(2)}
+                          🔒 PLACE YOUR ORDER + VIP | {money(TIERS.vip.amount)}
                         </button>
                         <p style={{ fontSize: '12px', color: '#555', marginTop: '4px', marginBottom: '20px', lineHeight: '1.5' }}>
                           Includes express delivery, priority support, extended warranty &amp; gift wrapping.
@@ -995,7 +996,7 @@ const MockCheckout = () => {
                             letterSpacing: '0.3px', opacity: loading ? 0.8 : 1,
                           }}
                         >
-                          🔒 PLACE YOUR ORDER | £{(TIERS.standard.amount / 100).toFixed(2)}
+                          🔒 PLACE YOUR ORDER | {money(TIERS.standard.amount)}
                         </button>
                         <p style={{ fontSize: '12px', color: '#555', marginTop: '4px', lineHeight: '1.5' }}>
                           You may purchase with or without VIP. If you select VIP, the total price you pay will be no more than the total price without VIP.
@@ -1227,7 +1228,7 @@ const MockCheckout = () => {
             )}
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '14px 20px', fontSize: '15px', fontWeight: '700' }}>
               <span>Total</span>
-              <span>£{((PRODUCT.price + (boughtUpsell ? UPSELL_PRODUCT.price : 0)) / 100).toFixed(2)}</span>
+              <span>{money(PRODUCT.price + (boughtUpsell ? UPSELL_PRODUCT.price : 0))}</span>
             </div>
           </div>
 

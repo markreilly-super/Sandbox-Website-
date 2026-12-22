@@ -99,6 +99,32 @@ def resolve_api_version():
     return current_api_version
 
 
+SUPPORTED_CURRENCIES = ("GBP", "EUR", "USD")
+DEFAULT_CURRENCY = "GBP"
+
+
+def resolve_currency(frontend_data=None):
+    """The currency for this request.
+
+    Account Settings is the single place it is set, so it arrives on the
+    X-Currency header the frontend stamps on every backend call — the same
+    pattern as X-Api-Version and X-Shopper-*. A request body field still wins,
+    so a page can override for one call.
+    """
+    if frontend_data:
+        body = (frontend_data.get("currency") or "").upper()
+        if body in SUPPORTED_CURRENCIES:
+            return body
+    try:
+        if has_request_context():
+            header = (request.headers.get("X-Currency") or "").upper()
+            if header in SUPPORTED_CURRENCIES:
+                return header
+    except Exception:
+        pass
+    return DEFAULT_CURRENCY
+
+
 DEFAULT_SHOPPER_PHONE = "+4407462753524"
 DEFAULT_SHOPPER_EMAIL = "shopper@example.com"
 
@@ -561,7 +587,7 @@ def proceed_checkout(session_id):
         "successUrl": f"{FRONTEND_URL}/success",
         "externalReference": frontend_data.get("externalReference", "TEST_ORDER_001_VIA_LOCALHOST"),
         "paymentInitiatorId": cfg['initiator_id'],
-        "currency": "GBP",
+        "currency": resolve_currency(frontend_data),
         "metadata": {
             "firstName": "Mark",
             "lastName": "Reilly"
@@ -808,7 +834,7 @@ def off_session_payment():
 
     payload = {
         "amount": frontend_data.get("amount"),
-        "currency": "GBP",
+        "currency": resolve_currency(frontend_data),
         "externalReference": "Off Session",
         "paymentMethodId": frontend_data.get("paymentMethodId"),
         "offSession": True, # CRITICAL: Tells the API to skip 3DS/User interaction
@@ -838,7 +864,7 @@ def create_payment():
 
     payload = {
         "amount": frontend_data.get("amount", 50000),
-        "currency": frontend_data.get("currency") or "GBP",
+        "currency": resolve_currency(frontend_data),
         "externalReference": frontend_data.get("externalReference") or "Demo Payment",
         "offSession": bool(frontend_data.get("offSession", False)),
         "paymentInitiatorId": cfg['initiator_id'],
@@ -894,7 +920,7 @@ def create_payment_intent():
 
     request_body = {
         'amount': amount,
-        'currency': 'gbp',
+        'currency': resolve_currency(data).lower(),
         'automatic_payment_methods': {'enabled': True},
         'setup_future_usage': 'off_session',
     }

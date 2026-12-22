@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CURRENCIES, getCurrency, money } from '../currency';
 import { Link } from 'react-router-dom';
 
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
@@ -115,11 +116,6 @@ const pspButtonStyle = {
   marginBottom: '12px',
 };
 
-const money = (pence, currency) => {
-  const symbol = { GBP: '£', EUR: '€', USD: '$' }[currency] || '';
-  return `${symbol}${(Number(pence || 0) / 100).toFixed(2)}`;
-};
-
 // Super's redirect lives under a different key depending on the response
 // shape, so look in every place it is known to appear rather than assuming one.
 const findRedirect = (body) => {
@@ -147,7 +143,7 @@ const OrchestratorFlow = () => {
   const apiVersion = localStorage.getItem('super_api_version') || '2026-04-01';
 
   const [amount, setAmount] = useState(sdkConfig.amount || 50000);
-  const [currency, setCurrency] = useState('GBP');
+  const [currency, setCurrency] = useState(getCurrency);
   const [externalReference, setExternalReference] = useState('Demo Payment');
   const [successUrl, setSuccessUrl] = useState(`${window.location.origin}/success`);
   const [offSession, setOffSession] = useState(false);
@@ -224,7 +220,7 @@ const OrchestratorFlow = () => {
         <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', marginTop: '10px', fontSize: '13px' }}>
           <span>Environment: <code>{environment}</code></span>
           <span>API version: <code>{apiVersion}</code></span>
-          <span>Amount: <code>{money(sdkConfig.amount || 50000, 'GBP')}</code></span>
+          <span>Amount: <code>{money(sdkConfig.amount || 50000, currency)}</code></span>
           <Link to="/account" style={{ color: SUPER.orange, fontWeight: 600 }}>Change →</Link>
         </div>
         <div style={{ marginTop: '8px', fontSize: '12px', color: '#7a5a3a' }}>
@@ -244,9 +240,9 @@ const OrchestratorFlow = () => {
           <div>
             <label style={labelStyle}>Currency</label>
             <select style={inputStyle} value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              <option value="GBP">GBP</option>
-              <option value="EUR">EUR</option>
-              <option value="USD">USD</option>
+              {CURRENCIES.map(c => (
+                <option key={c.code} value={c.code}>{c.code}</option>
+              ))}
             </select>
           </div>
           <div>

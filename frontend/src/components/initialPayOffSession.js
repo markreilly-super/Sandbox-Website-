@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { money } from '../currency';
 
 // TO REVERT TO LOCALHOST: change back to 'http://localhost:5000'
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
@@ -370,7 +371,7 @@ const InitialPayOffSession = () => {
                     cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1,
                   }}
                 >
-                  {loading ? 'Processing...' : `Place Order — £${(sdkConfig.amount / 100).toFixed(2)}`}
+                  {loading ? 'Processing...' : `Place Order — ${money(sdkConfig.amount)}`}
                 </button>
               )}
               {errorMessage && (

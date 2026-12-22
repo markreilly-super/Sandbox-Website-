@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { money, currencySymbol } from '../currency';
 
 // NGROK: set to '' to proxy via React dev server (ngrok mode)
 // TO REVERT TO LOCALHOST: change back to 'http://localhost:5000'
@@ -159,7 +160,7 @@ const DepositFlow = () => {
     return null;
   };
 
-  const fmt = (pence) => `£${(pence / 100).toFixed(2)}`;
+  const fmt = (pence) => money(pence);
 
   const getBrandMark = (brand = '') => {
     const b = brand.toUpperCase();
@@ -261,7 +262,7 @@ const DepositFlow = () => {
 
               <label style={s.label}>Total item cost</label>
               <div style={s.amountRow}>
-                <span style={s.currencySymbol}>£</span>
+                <span style={s.currencySymbol}>{currencySymbol()}</span>
                 <input
                   type="number" min="1" style={s.amountInput}
                   value={(plan.totalAmount / 100).toFixed(2)}
@@ -271,7 +272,7 @@ const DepositFlow = () => {
 
               <label style={s.label}>Initial deposit</label>
               <div style={s.amountRow}>
-                <span style={s.currencySymbol}>£</span>
+                <span style={s.currencySymbol}>{currencySymbol()}</span>
                 <input
                   type="number" min="1" style={s.amountInput}
                   value={(plan.depositAmount / 100).toFixed(2)}
@@ -281,7 +282,7 @@ const DepositFlow = () => {
 
               <label style={s.label}>Monthly payment</label>
               <div style={{ ...s.amountRow, marginBottom: '28px' }}>
-                <span style={s.currencySymbol}>£</span>
+                <span style={s.currencySymbol}>{currencySymbol()}</span>
                 <input
                   type="number" min="1" style={s.amountInput}
                   value={(plan.monthlyAmount / 100).toFixed(2)}

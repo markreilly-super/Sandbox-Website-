@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { money } from '../currency';
 import { useNavigate, Link} from 'react-router-dom';
 
 // NGROK: set to '' to proxy via React dev server (ngrok mode)
@@ -10,7 +11,7 @@ const ORDER = {
   name: 'Music Subscription',
   description: 'Monthly plan · Unlimited streaming',
   amount: 999, // pence
-  display: '£9.99',
+  get display() { return money(this.amount); },
 };
 
 const SavedCardCheckout = () => {

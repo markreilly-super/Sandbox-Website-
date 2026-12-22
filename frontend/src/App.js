@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import './styles/responsive.css';
+import { getCurrency } from './currency';
 import NavBar from './components/navBar';
 import EmbeddedPage from './components/embedded';
 import MarketingPage from './components/marketing';
@@ -71,6 +72,9 @@ import SingleSessionCheckout from './components/singleSession';
           headers.set(`X-Shopper-${field === 'phone' ? 'Phone' : 'Email'}`, stored);
         }
       });
+      // Currency is set in the same place, and rides along for the same reason:
+      // no page should have to thread it through its own request body.
+      headers.set('X-Currency', getCurrency());
       init = { ...init, headers };
     }
     return origFetch.call(this, input, init);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { getCurrency, money } from '../currency';
 import { proceedAddressFields } from '../walletAddress';
 
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
@@ -51,8 +52,6 @@ const EXPRESS = { id: 'express', display: 'EXPRESS_WALLETS', title: 'Express che
 const ALL_SECTIONS = [EXPRESS, ...SECTIONS];
 
 const elementId = (id) => `ssc-${id}`;
-
-const money = (minor) => `£${(minor / 100).toFixed(2)}`;
 
 // ── ?test=cardhandler ──────────────────────────────────────────────────────
 // The card component normally gets no wallet handler: it has its own Place
@@ -451,7 +450,7 @@ const SingleSessionCheckout = () => {
       id={elementId(section.id)}
       key={section.id}
       amount={PRODUCT.price}
-      currency="GBP"
+      currency={getCurrency()}
       checkout-session-token={sessionToken}
       payment-to-display={section.display}
       display-auth="false"

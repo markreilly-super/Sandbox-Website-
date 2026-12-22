@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getCurrency } from '../currency';
 
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
 
@@ -291,7 +292,7 @@ const CustomisationPage = () => {
             id="super-checkout"
             key={`${sessionToken}-${themeText}-${title}-${subtitle}-${amount}`}
             amount={String(amount)}
-            currency="GBP"
+            currency={getCurrency()}
             checkout-session-token={sessionToken}
             title={title}
             subtitle={subtitle}

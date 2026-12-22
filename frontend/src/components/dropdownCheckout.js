@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getCurrency, money } from '../currency';
 import { proceedAddressFields } from '../walletAddress';
 
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
@@ -147,13 +148,13 @@ const DropdownCheckout = () => {
         {/* Order summary */}
         <div style={{ border: `1px solid ${SUPER.border}`, borderRadius: '12px', padding: '16px 18px', marginBottom: '18px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', color: '#666', marginBottom: '8px' }}>
-            <span>Subtotal</span><span>£{(sdkConfig.amount / 100).toFixed(2)}</span>
+            <span>Subtotal</span><span>{money(sdkConfig.amount)}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', color: '#2e7d32', marginBottom: '10px' }}>
             <span>Delivery</span><span>FREE</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: '700', fontSize: '16px', paddingTop: '10px', borderTop: `1px solid ${SUPER.border}`, color: SUPER.ink }}>
-            <span>Total</span><span>£{(sdkConfig.amount / 100).toFixed(2)}</span>
+            <span>Total</span><span>{money(sdkConfig.amount)}</span>
           </div>
         </div>
 
@@ -190,7 +191,7 @@ const DropdownCheckout = () => {
             <super-checkout
               key={sessionToken}
               amount={String(sdkConfig.amount)}
-              currency="GBP"
+              currency={getCurrency()}
               checkout-session-token={sessionToken}
               title={sdkConfig.title}
               subtitle={sdkConfig.subtitle}
@@ -214,7 +215,7 @@ const DropdownCheckout = () => {
                   cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.6 : 1,
                 }}
               >
-                {loading ? 'Processing...' : `Place Order — £${(sdkConfig.amount / 100).toFixed(2)}`}
+                {loading ? 'Processing...' : `Place Order — ${money(sdkConfig.amount)}`}
               </button>
             )}
 

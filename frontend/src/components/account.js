@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { CURRENCIES, getCurrency, setCurrency, currencySymbol } from '../currency';
 
 // NGROK: set to '' to proxy via React dev server (ngrok mode)
 // TO REVERT TO LOCALHOST: change back to 'http://localhost:5000'
@@ -62,6 +63,12 @@ const AccountPage = () => {
   const [apiVersion, setApiVersion] = useState(() => {
     return localStorage.getItem('super_api_version') || '2026-04-01';
   });
+
+  // Currency for every scenario. Pages read it from ../currency at mount and
+  // App.js stamps it on each backend call, so changing it here changes the
+  // `currency` attribute on the components and the amount the backend sends.
+  const [currency, setCurrencyState] = useState(getCurrency);
+  const [currencySaved, setCurrencySaved] = useState(false);
 
   const [custList, setCustList] = useState([]);
   const [custPage, setCustPage] = useState(1);
@@ -259,6 +266,13 @@ const AccountPage = () => {
     localStorage.setItem('super_shopper_email', shopper.email.trim());
     setShopperSaved(true);
     setTimeout(() => setShopperSaved(false), 2000);
+  };
+
+  const handleCurrencyChange = (code) => {
+    setCurrency(code);
+    setCurrencyState(code);
+    setCurrencySaved(true);
+    setTimeout(() => setCurrencySaved(false), 2000);
   };
 
   const handleApiVersionChange = async (newVersion) => {
@@ -612,9 +626,22 @@ const AccountPage = () => {
         </select>
         <label style={labelStyle}>Checkout Title</label>
         <input style={inputStyle} value={config.title} onChange={e => setConfig({...config, title: e.target.value})} />
-        <label style={labelStyle}>Amount (£)</label>
+        <label style={labelStyle}>Currency</label>
+        <select style={inputStyle} value={currency} onChange={e => handleCurrencyChange(e.target.value)}>
+          {CURRENCIES.map(c => (
+            <option key={c.code} value={c.code}>{c.label}</option>
+          ))}
+        </select>
+        <p style={{ margin: '-8px 0 14px', fontSize: '11px', color: '#888' }}>
+          Saved immediately{currencySaved ? ' — saved' : ''}. Sent as <code>currency</code> on
+          <code>&lt;super-checkout&gt;</code> and the other components, and on every backend
+          call as <code>X-Currency</code>, so <code>/checkout-sessions</code> and
+          <code>/payments</code> use it too. Amounts are minor units either way — switching
+          currency does not convert them.
+        </p>
+        <label style={labelStyle}>Amount ({currencySymbol(currency)})</label>
         <div style={{ position: 'relative', marginBottom: '15px' }}>
-          <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '14px', color: '#555' }}>£</span>
+          <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '14px', color: '#555' }}>{currencySymbol(currency)}</span>
           <input
             style={{ ...inputStyle, paddingLeft: '24px', marginBottom: 0 }}
             type="number"

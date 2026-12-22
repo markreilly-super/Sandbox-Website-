@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { getCurrency } from '../currency';
 import SlottedPayButton from './payButtonSlot';
 
 // NGROK: set to '' to proxy via React dev server (ngrok mode)
@@ -53,10 +54,10 @@ const normaliseWalletContact = (detail) => {
 // back to printing the raw units rather than taking the page down.
 const formatMinor = (amount, currency) => {
   try {
-    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency || 'GBP' })
+    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency || getCurrency() })
       .format((amount || 0) / 100);
   } catch (e) {
-    return `${((amount || 0) / 100).toFixed(2)} ${currency || ''}`.trim();
+    return `${((amount || 0) / 100).toFixed(2)} ${currency || getCurrency()}`.trim();
   }
 };
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getCurrency, money, currencySymbol } from '../currency';
 import { proceedAddressFields } from '../walletAddress';
 import InitialPayOffSession from './initialPayOffSession';
 
@@ -8,7 +9,7 @@ const PRODUCT = {
   name: 'Super Wireless Headphones',
   description: 'Premium noise-cancelling headphones with 30-hour battery life, adaptive ANC, and hi-res audio.',
   price: 4999,
-  priceDisplay: '£49.99',
+  get priceDisplay() { return money(this.price); },
   emoji: '🎧',
 };
 
@@ -599,7 +600,7 @@ const UpsellCheckout = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: '700', fontSize: '17px', paddingTop: '12px', borderTop: '2px solid #333' }}>
             <span>Charge Amount</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontWeight: '400', fontSize: '14px', color: '#888' }}>£</span>
+              <span style={{ fontWeight: '400', fontSize: '14px', color: '#888' }}>{currencySymbol()}</span>
               <input
                 type="number"
                 min="0"
@@ -709,7 +710,7 @@ const UpsellCheckout = () => {
             <super-upsell-checkout
               key={sessionToken}
               amount={String(PRODUCT.price)}
-              currency="GBP"
+              currency={getCurrency()}
               checkout-session-token={sessionToken}
             />
           )}
@@ -801,7 +802,7 @@ const UpsellCheckout = () => {
             key={sessionToken}
             amount={checkoutAmount}
             checkout-session-token={sessionToken}
-            currency="GBP"
+            currency={getCurrency()}
             support-credit-popup={String(supportCreditPopup)}
             {...(hidePostCode ? { 'hide-post-code': 'true' } : {})}
           />

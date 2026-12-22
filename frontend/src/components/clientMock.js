@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, createElement } from 'react';
+import { getCurrency } from '../currency';
 
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
 
@@ -8,7 +9,7 @@ const DEFAULT_CONFIG = {
   component: 'super-checkout',
   attributes: {
     amount: 15000,
-    currency: 'GBP',
+    currency: getCurrency(),
     'payment-methods-order': 'CARD,BNPL,OPEN_BANKING',
     'pre-selected-payment-method': 'CARD',
     'support-express-wallets': 'true',
@@ -18,7 +19,7 @@ const DEFAULT_CONFIG = {
   session: {},
   proceed: {
     amount: 15000,
-    currency: 'GBP',
+    currency: getCurrency(),
     externalReference: 'MOCK_ORDER',
     preferNativeActions: true,
   },
@@ -27,43 +28,43 @@ const DEFAULT_CONFIG = {
 const PRESETS = {
   'Embedded — card': {
     component: 'super-checkout',
-    attributes: { amount: 15000, currency: 'GBP', 'pre-selected-payment-method': 'CARD' },
+    attributes: { amount: 15000, currency: getCurrency(), 'pre-selected-payment-method': 'CARD' },
     handlers: ['registerCardDetailsHandler'],
     placeOrder: 'submit',
     session: {},
-    proceed: { amount: 15000, currency: 'GBP', externalReference: 'MOCK_ORDER' },
+    proceed: { amount: 15000, currency: getCurrency(), externalReference: 'MOCK_ORDER' },
   },
   'Save card + take payment': {
     component: 'super-single-checkout',
     attributes: {
-      amount: 15000, currency: 'GBP',
+      amount: 15000, currency: getCurrency(),
       'payment-to-display': 'CARD', 'support-credit-popup': 'true',
     },
     handlers: ['registerCardDetailsHandler', 'registerWalletsHandler'],
     placeOrder: 'submit',
     session: { customer: { id: 'cus_REPLACE_ME' } },
     proceed: {
-      amount: 15000, currency: 'GBP', externalReference: 'MOCK_ORDER',
+      amount: 15000, currency: getCurrency(), externalReference: 'MOCK_ORDER',
       preferNativeActions: true,
       customer: { id: 'cus_REPLACE_ME', savePaymentMethodOptions: { futureUsage: 'OFF_SESSION' } },
     },
   },
   'Upsell — saved card': {
     component: 'super-upsell-checkout',
-    attributes: { amount: 4999, currency: 'GBP' },
+    attributes: { amount: 4999, currency: getCurrency() },
     handlers: [],
     placeOrder: 'triggerUpsell',
     session: { customer: { id: 'cus_REPLACE_ME', existingPaymentMethodId: 'pm_REPLACE_ME' } },
-    proceed: { amount: 4999, currency: 'GBP', externalReference: 'MOCK_ORDER', preferNativeActions: true },
+    proceed: { amount: 4999, currency: getCurrency(), externalReference: 'MOCK_ORDER', preferNativeActions: true },
   },
   'Express wallets': {
     component: 'super-single-checkout',
-    attributes: { amount: 15000, currency: 'GBP', 'payment-to-display': 'EXPRESS_WALLETS' },
+    attributes: { amount: 15000, currency: getCurrency(), 'payment-to-display': 'EXPRESS_WALLETS' },
     handlers: ['registerWalletsHandler'],
     placeOrder: 'submit',
     session: { customer: { id: 'cus_REPLACE_ME' } },
     proceed: {
-      amount: 15000, currency: 'GBP', externalReference: 'MOCK_ORDER',
+      amount: 15000, currency: getCurrency(), externalReference: 'MOCK_ORDER',
       preferNativeActions: true,
       customer: { id: 'cus_REPLACE_ME', savePaymentMethodOptions: { futureUsage: 'OFF_SESSION' } },
     },

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getCurrency, money } from '../currency';
 
 const API_BASE = process.env.REACT_APP_BACKEND_URL || '';
 
@@ -300,7 +301,7 @@ const ModalCheckout = () => {
               {summaryRow('Locations', 'TW8 to TW8', true)}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '16px' }}>
                 <span style={{ fontSize: '16px', color: BRAND.text }}>Total Price</span>
-                <span style={{ fontSize: '22px', color: BRAND.blue, fontWeight: 700 }}>£58.00</span>
+                <span style={{ fontSize: '22px', color: BRAND.blue, fontWeight: 700 }}>{money(5800)}</span>
               </div>
             </div>
             <p style={{ fontSize: '11px', color: BRAND.muted, textAlign: 'center' }}>
@@ -393,7 +394,7 @@ const ModalCheckout = () => {
                 <super-checkout
                   key={sessionToken}
                   amount="5800"
-                  currency="GBP"
+                  currency={getCurrency()}
                   checkout-session-token={sessionToken}
                   support-express-wallets="true"
                   support-credit-popup={String(supportCreditPopup)}
@@ -406,7 +407,7 @@ const ModalCheckout = () => {
                 padding: '18px 0 14px', marginTop: '14px', borderTop: `1px solid ${BRAND.border}`,
               }}>
                 <span style={{ fontSize: '16px', color: BRAND.text }}>Total price</span>
-                <span style={{ fontSize: '22px', color: BRAND.blue, fontWeight: 700 }}>£58.00</span>
+                <span style={{ fontSize: '22px', color: BRAND.blue, fontWeight: 700 }}>{money(5800)}</span>
               </div>
 
               {sdkReady && (
@@ -442,7 +443,7 @@ const ModalCheckout = () => {
           <super-checkout
             key={sessionToken}
             amount="5800"
-            currency="GBP"
+            currency={getCurrency()}
             checkout-session-token={sessionToken}
             support-express-wallets="true"
             support-credit-popup={String(supportCreditPopup)}
