@@ -34,7 +34,7 @@ const MarketingPage = () => {
         page: selections.page,
         cartAmount: parseInt(selections.cartAmount),
         cartID: selections.cartID,
-        colourScheme: selections.colourScheme
+        colourScheme: selections.colourScheme,
       };
 
       window.superjs.init('pk_test_rJymaAd15u632MMGpkW1tQziKDWCXQcc0dWDOjGl', initPayload);
