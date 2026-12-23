@@ -484,14 +484,10 @@ def create_checkout():
     }
     frontend_data = request.get_json(silent=True) or {}
 
-    # currency is REQUIRED here — tested 22 Dec 2026 by removing it, and the
-    # session is not created at all without it. It resolves the same way as on
-    # /proceed (Account Settings via the X-Currency header), so the session and
-    # the payment that follows it cannot disagree. A page can still override
-    # per request by sending `currency` in the body.
+    # currency is deliberately left off this request — being re-tested. It is
+    # still sent on /proceed (Account Settings via the X-Currency header).
     payload = {
         "paymentInitiatorId": cfg['initiator_id'],
-        "currency": resolve_currency(frontend_data),
     }
 
     customer_id = frontend_data.get("customerId")
@@ -539,7 +535,6 @@ def create_checkout():
     if isinstance(raw_session, dict):
         payload = dict(raw_session)
         payload.setdefault("paymentInitiatorId", cfg['initiator_id'])
-        payload.setdefault("currency", resolve_currency(frontend_data))
         print(f"[checkout-sessions] RAW session override: {payload}")
 
     try:
